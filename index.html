@@ -1,0 +1,2655 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tabla Periódica 3D WebXR · 2.º ESO (Meta Quest 3)</title>
+
+  <!-- Fuente Inter y Tailwind CSS -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Import Map para Three.js r160 -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #eaf3fb;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+    }
+    .filter-pill.active {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body>
+  <!-- Contenedor del lienzo 3D -->
+  <div id="canvas-container"></div>
+
+  <!-- Interfaz 2D (HUD) superpuesta para ordenador y móvil (se oculta automáticamente en WebXR) -->
+  <div id="hud" class="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4">
+
+    <!-- Barra superior: Título, Filtros rápidos y Botones de modo / WebXR -->
+    <header class="flex flex-col lg:flex-row lg:items-start justify-between gap-2.5">
+      <div class="pointer-events-auto flex flex-col gap-2 max-w-full">
+        <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 w-fit">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white font-extrabold text-base shadow-sm">
+            ⚛
+          </div>
+          <div>
+            <h1 class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight">
+              Tabla Periódica 3D · 2.º ESO
+            </h1>
+            <p class="text-[11px] sm:text-xs text-slate-500 font-medium">
+              50 elementos clave · Meta Quest 3 &amp; Pantalla
+            </p>
+          </div>
+        </div>
+
+        <!-- Filtros cotidianos rápidos -->
+        <div id="filter-bar" class="flex flex-wrap items-center gap-1.5">
+          <button data-filter="all" class="filter-pill active glass-panel rounded-full px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white transition">
+            Todos (50)
+          </button>
+          <button data-filter="home" class="filter-pill glass-panel rounded-full px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white transition">
+            🏠 En casa
+          </button>
+          <button data-filter="air" class="filter-pill glass-panel rounded-full px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white transition">
+            💨 En el aire
+          </button>
+          <button data-filter="body" class="filter-pill glass-panel rounded-full px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white transition">
+            🫀 En tu cuerpo
+          </button>
+          <button data-filter="tech" class="filter-pill glass-panel rounded-full px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white transition">
+            ⚡ Tecnología
+          </button>
+        </div>
+      </div>
+
+      <!-- Botones de modos y entrada a Meta Quest 3 (AR / VR) -->
+      <div class="pointer-events-auto flex flex-wrap items-center gap-2 self-start lg:self-end">
+        <button id="btn-lab" class="glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-teal-700 hover:bg-white active:scale-95 transition" title="Laboratorio de moléculas">
+          🧪 Moléculas
+        </button>
+        <button id="btn-quiz" class="glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-indigo-700 hover:bg-white active:scale-95 transition" title="Modo reto rápido">
+          🎯 Reto
+        </button>
+        <button id="btn-sound" class="glass-panel rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-white active:scale-95 transition" title="Activar o silenciar sonido">
+          🔊
+        </button>
+        <button id="btn-reset-view" class="glass-panel rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-white active:scale-95 transition" title="Centrar vista">
+          ⌖
+        </button>
+        <button id="btn-help" class="glass-panel rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-white active:scale-95 transition" title="Cómo usar la app">
+          ❓
+        </button>
+        <button id="btn-xr-ar" class="hidden rounded-2xl bg-sky-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md hover:bg-sky-700 active:scale-95 transition">
+          🥽 Realidad Mixta (AR)
+        </button>
+        <button id="btn-xr-vr" class="hidden rounded-2xl bg-slate-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md hover:bg-slate-900 active:scale-95 transition">
+          🥽 Entrar en VR
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner del Modo Reto -->
+    <div id="quiz-banner" class="pointer-events-auto hidden self-center mt-2 glass-panel rounded-2xl px-4 py-2.5 max-w-2xl w-full flex items-center justify-between gap-3 border-2 border-indigo-200 animate-fade-up">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white text-sm font-extrabold" id="quiz-score">
+          ⭐ 0
+        </span>
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold uppercase tracking-wide text-indigo-600">
+            Modo Reto · Toca el elemento correcto
+          </div>
+          <p id="quiz-question" class="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+            ¿Qué elemento es imprescindible para respirar?
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-quiz-skip" class="rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition">
+          Otra
+        </button>
+        <button id="btn-quiz-close" class="rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-200 transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Banner del Laboratorio de Moléculas -->
+    <div id="lab-banner" class="pointer-events-auto hidden self-center mt-2 glass-panel rounded-2xl px-4 py-2.5 max-w-3xl w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-2 border-teal-200 animate-fade-up">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white text-base font-bold">
+          🧪
+        </span>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wide text-teal-700">Laboratorio de Moléculas</span>
+            <span id="lab-slots" class="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-800">Mesa vacía (0/3)</span>
+          </div>
+          <p class="text-xs text-slate-600 leading-snug">
+            Saca átomos y acércalos: <strong>H+H+O</strong> (Agua), <strong>Na+Cl</strong> (Sal), <strong>C+O+O</strong> (CO₂), <strong>O+O</strong>, <strong>N+N</strong> o <strong>H+Cl</strong>.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-lab-fuse" class="hidden rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-teal-700 active:scale-95 transition">
+          ✨ Enlazar ahora
+        </button>
+        <button id="btn-lab-clear" class="rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition">
+          Limpiar
+        </button>
+        <button id="btn-lab-close" class="rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-200 transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Zona media: Ficha minimalista del átomo extraído o de la molécula formada -->
+    <div class="flex-1 flex items-center justify-end pointer-events-none py-2 overflow-hidden">
+
+      <!-- Ficha del Átomo -->
+      <aside id="atom-card" class="pointer-events-auto hidden glass-panel w-full max-w-xs sm:max-w-sm rounded-3xl p-4 sm:p-5 animate-fade-up">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="card-symbol-box" class="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl text-white font-extrabold shadow-sm bg-sky-600">
+              <span id="card-z-mini" class="text-[10px] font-bold opacity-90 leading-none">6</span>
+              <span id="card-symbol" class="text-2xl leading-tight">C</span>
+            </div>
+            <div>
+              <h2 id="card-name" class="text-xl font-extrabold text-slate-800 leading-tight">Carbono</h2>
+              <span id="card-family" class="mt-1 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
+                No metal
+              </span>
+            </div>
+          </div>
+          <button id="btn-close-card" class="rounded-xl bg-slate-100 p-2 text-slate-500 hover:bg-slate-200 hover:text-slate-800 transition" title="Devolver átomo">
+            ✕
+          </button>
+        </div>
+
+        <!-- Número atómico explicado de forma sencilla -->
+        <div class="mt-3.5 rounded-2xl bg-slate-50/90 p-3 border border-slate-100">
+          <div class="flex items-baseline justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Número atómico (Z)</span>
+            <span id="card-z" class="text-lg font-extrabold text-slate-800">6</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-0.5">
+            Indica cuántos <strong>protones</strong> tiene en su núcleo.
+          </p>
+        </div>
+
+        <!-- Partículas subatómicas (isótopo más común) -->
+        <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-2xl bg-rose-50 p-2.5 border border-rose-100">
+            <div class="text-[11px] font-bold text-rose-600">Protones (+)</div>
+            <div id="card-p" class="text-lg font-extrabold text-rose-700 mt-0.5">6</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 p-2.5 border border-slate-200">
+            <div class="text-[11px] font-bold text-slate-600">Neutrones (0)</div>
+            <div id="card-n" class="text-lg font-extrabold text-slate-700 mt-0.5">6</div>
+          </div>
+          <div class="rounded-2xl bg-sky-50 p-2.5 border border-sky-100">
+            <div class="text-[11px] font-bold text-sky-600">Electrones (−)</div>
+            <div id="card-e" class="text-lg font-extrabold text-sky-700 mt-0.5">6</div>
+          </div>
+        </div>
+
+        <!-- Ejemplo cotidiano -->
+        <div class="mt-3 rounded-2xl bg-amber-50/85 p-3 border border-amber-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700 mb-0.5">
+            ¿Dónde aparece en tu vida diaria?
+          </div>
+          <p id="card-daily" class="text-xs sm:text-sm font-medium text-slate-700 leading-snug">
+            En la mina de los lápices, los diamantes y todos los seres vivos.
+          </p>
+        </div>
+
+        <!-- Control de Rayos X del núcleo (para pantalla) -->
+        <div class="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 border border-slate-100">
+          <span class="text-[11px] font-bold text-slate-600">🔬 Zoom / Rayos X núcleo</span>
+          <input id="atom-zoom-slider" type="range" min="0.7" max="1.85" step="0.05" value="1.0" class="w-28 accent-sky-600 cursor-pointer" />
+        </div>
+
+        <!-- Controles del átomo -->
+        <div class="mt-3 flex gap-2">
+          <button id="btn-toggle-orbit" class="flex-1 rounded-2xl bg-slate-100 px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-200 active:scale-95 transition">
+            ⏸ Pausar órbitas
+          </button>
+          <button id="btn-return-atom" class="flex-1 rounded-2xl bg-slate-800 px-3 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-slate-900 active:scale-95 transition">
+            ↩ Devolver
+          </button>
+        </div>
+      </aside>
+
+      <!-- Ficha de Molécula formada -->
+      <aside id="molecule-card" class="pointer-events-auto hidden glass-panel w-full max-w-xs sm:max-w-sm rounded-3xl p-4 sm:p-5 border-2 border-teal-200 animate-fade-up">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="mol-formula" class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-white font-extrabold text-lg shadow-sm">
+              H₂O
+            </div>
+            <div>
+              <h2 id="mol-name" class="text-xl font-extrabold text-slate-800 leading-tight">Agua</h2>
+              <span id="mol-bond" class="mt-1 inline-block rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700">
+                Enlace covalente
+              </span>
+            </div>
+          </div>
+          <button id="btn-close-mol" class="rounded-xl bg-slate-100 p-2 text-slate-500 hover:bg-slate-200 hover:text-slate-800 transition" title="Limpiar molécula">
+            ✕
+          </button>
+        </div>
+
+        <div class="mt-3.5 rounded-2xl bg-teal-50/75 p-3 border border-teal-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-teal-700 mb-0.5">
+            ¿Qué ocurre al unirse?
+          </div>
+          <p id="mol-desc" class="text-xs sm:text-sm font-medium text-slate-700 leading-snug">
+            Dos átomos de Hidrógeno y uno de Oxígeno comparten electrones formando el líquido esencial para la vida.
+          </p>
+        </div>
+
+        <div class="mt-3 rounded-2xl bg-amber-50/85 p-3 border border-amber-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700 mb-0.5">
+            En tu día a día
+          </div>
+          <p id="mol-daily" class="text-xs sm:text-sm font-medium text-slate-700 leading-snug">
+            Cubre el 70 % de la Tierra y forma más de la mitad de tu cuerpo.
+          </p>
+        </div>
+
+        <button id="btn-clear-mol" class="mt-3.5 w-full rounded-2xl bg-slate-800 px-3 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-slate-900 active:scale-95 transition">
+          🧪 Probar otra combinación
+        </button>
+      </aside>
+    </div>
+
+    <!-- Barra inferior: Vista previa al señalar + Leyenda de familias -->
+    <footer class="flex flex-col md:flex-row md:items-end justify-between gap-2.5">
+      <!-- Vista previa al pasar el cursor / señalar -->
+      <div id="hover-preview" class="pointer-events-auto glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 max-w-xl min-h-[56px]">
+        <div id="preview-badge" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-700 font-extrabold text-sm">
+          ?
+        </div>
+        <div class="min-w-0">
+          <div id="preview-title" class="text-xs sm:text-sm font-bold text-slate-800 truncate">
+            Señala o toca cualquier elemento de la tabla
+          </div>
+          <p id="preview-text" class="text-xs text-slate-600 truncate">
+            Extrae su átomo en 3D para explorar protones, neutrones y electrones.
+          </p>
+        </div>
+      </div>
+
+      <!-- Leyenda compacta de familias -->
+      <div class="pointer-events-auto glass-panel rounded-2xl px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-600">
+        <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>Metales</span>
+        <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-sky-400"></span>Transición</span>
+        <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-teal-400"></span>Semimetales</span>
+        <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>No metales</span>
+        <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-violet-400"></span>Gases nobles</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast de mensajes no intrusivo (nunca usamos alert()) -->
+  <div id="toast" class="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-30 hidden rounded-2xl bg-slate-900/90 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xl backdrop-blur-md text-center max-w-md"></div>
+
+  <!-- Modal de Ayuda -->
+  <div id="help-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+    <div class="glass-panel max-w-lg w-full rounded-3xl p-5 sm:p-6 bg-white">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-extrabold text-slate-800">Cómo explorar la Tabla 3D</h3>
+        <button id="btn-close-help" class="rounded-xl bg-slate-100 p-2 text-slate-500 hover:bg-slate-200 transition">✕</button>
+      </div>
+      <div class="space-y-3 text-slate-600">
+        <div class="rounded-2xl bg-sky-50/80 p-3 border border-sky-100">
+          <p class="font-bold text-sky-900 mb-1 text-sm">🥽 En Meta Quest 3 (Hand Tracking &amp; Passthrough)</p>
+          <p class="text-xs sm:text-sm">
+            Pulsa <strong>Realidad Mixta (AR)</strong> para ver la tabla sobre tu aula real. Apunta a una casilla y haz el gesto de <strong>pellizco (pinch)</strong> con pulgar e índice para extraer el átomo. Pellizca el átomo para moverlo y girarlo, o usa <strong>dos manos</strong> para agrandarlo y ver su núcleo en modo Rayos X.
+          </p>
+        </div>
+        <div class="rounded-2xl bg-slate-50 p-3 border border-slate-200">
+          <p class="font-bold text-slate-800 mb-1 text-sm">🖱️ En ordenador o móvil</p>
+          <p class="text-xs sm:text-sm">
+            Toca una casilla para extraer el átomo. Arrastra sobre el fondo para girar la cámara, o arrastra directamente sobre el átomo para inspeccionarlo desde todos los ángulos.
+          </p>
+        </div>
+        <div class="rounded-2xl bg-teal-50/80 p-3 border border-teal-100">
+          <p class="font-bold text-teal-900 mb-1 text-sm">🧪 Laboratorio de Moléculas y 🎯 Reto 3D</p>
+          <p class="text-xs sm:text-sm">
+            Activa <strong>Moléculas</strong> para sacar hasta 3 átomos a la vez y juntarlos en el aire (con ambas manos en Quest 3 o arrastrándolos en pantalla) para crear Agua (H₂O), Sal (NaCl), CO₂, O₂, N₂ o HCl.
+          </p>
+        </div>
+      </div>
+      <button id="btn-ok-help" class="mt-4 w-full rounded-2xl bg-slate-800 py-3 text-sm font-bold text-white hover:bg-slate-900 transition">
+        ¡Entendido, a explorar!
+      </button>
+    </div>
+  </div>
+
+  <!-- Aplicación principal Three.js + WebXR -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. DATOS EDUCATIVOS PARA 2.º DE ESO (50 ELEMENTOS CLAVE)
+    // =========================================================================
+    const FAMILIES = {
+      metal:      { label: 'Metal',               color: '#f59e0b', bg: '#fef3c7', text: '#92400e' },
+      transition: { label: 'Metal de transición', color: '#38bdf8', bg: '#e0f2fe', text: '#075985' },
+      metalloid:  { label: 'Semimetal',           color: '#14b8a6', bg: '#ccfbf1', text: '#115e59' },
+      nonmetal:   { label: 'No metal',            color: '#10b981', bg: '#d1fae5', text: '#065f46' },
+      noble:      { label: 'Gas noble',           color: '#8b5cf6', bg: '#ede9fe', text: '#5b21b6' }
+    };
+
+    // 50 elementos esenciales: del 1 al 36 + 14 muy conocidos de los periodos 5 y 6
+    const ELEMENTS = [
+      // Periodo 1
+      { z: 1,  sym: 'H',  name: 'Hidrógeno',  col: 1,  row: 1, n: 0,  shells: [1],               fam: 'nonmetal',   tags: ['home', 'body', 'air'], daily: 'Forma el agua (H₂O) y es el combustible principal del Sol.' },
+      { z: 2,  sym: 'He', name: 'Helio',      col: 18, row: 1, n: 2,  shells: [2],               fam: 'noble',      tags: ['home', 'air'],         daily: 'Gas ligero e inofensivo que hace flotar los globos de fiesta.' },
+      // Periodo 2
+      { z: 3,  sym: 'Li', name: 'Litio',      col: 1,  row: 2, n: 4,  shells: [2, 1],            fam: 'metal',      tags: ['home', 'tech'],        daily: 'Está dentro de las baterías recargables de móviles, portátiles y Quest 3.' },
+      { z: 4,  sym: 'Be', name: 'Berilio',    col: 2,  row: 2, n: 5,  shells: [2, 2],            fam: 'metal',      tags: ['tech'],                daily: 'Metal muy ligero presente en las esmeraldas y piezas aeroespaciales.' },
+      { z: 5,  sym: 'B',  name: 'Boro',       col: 13, row: 2, n: 6,  shells: [2, 3],            fam: 'metalloid',  tags: ['home'],                daily: 'Refuerza el vidrio resistente al calor de los recipientes de cocina.' },
+      { z: 6,  sym: 'C',  name: 'Carbono',    col: 14, row: 2, n: 6,  shells: [2, 4],            fam: 'nonmetal',   tags: ['home', 'body'],        daily: 'En la mina de los lápices, los diamantes y todos los seres vivos.' },
+      { z: 7,  sym: 'N',  name: 'Nitrógeno',  col: 15, row: 2, n: 7,  shells: [2, 5],            fam: 'nonmetal',   tags: ['air', 'body'],         daily: 'Forma el 78 % del aire que respiramos cada segundo.' },
+      { z: 8,  sym: 'O',  name: 'Oxígeno',    col: 16, row: 2, n: 8,  shells: [2, 6],            fam: 'nonmetal',   tags: ['air', 'body', 'home'], daily: 'Es el 21 % del aire y el gas imprescindible para respirar.' },
+      { z: 9,  sym: 'F',  name: 'Flúor',      col: 17, row: 2, n: 10, shells: [2, 7],            fam: 'nonmetal',   tags: ['home', 'body'],        daily: 'Protege tus dientes contra las caries en la pasta dentífrica.' },
+      { z: 10, sym: 'Ne', name: 'Neón',       col: 18, row: 2, n: 10, shells: [2, 8],            fam: 'noble',      tags: ['air', 'tech'],         daily: 'Emite una luz rojo-anaranjada muy brillante en los letreros luminosos.' },
+      // Periodo 3
+      { z: 11, sym: 'Na', name: 'Sodio',      col: 1,  row: 3, n: 12, shells: [2, 8, 1],         fam: 'metal',      tags: ['home', 'body'],        daily: 'Unido al cloro forma la sal común de mesa (NaCl).' },
+      { z: 12, sym: 'Mg', name: 'Magnesio',   col: 2,  row: 3, n: 12, shells: [2, 8, 2],         fam: 'metal',      tags: ['body', 'tech'],        daily: 'Está en la clorofila de las plantas verdes y ayuda a tus músculos.' },
+      { z: 13, sym: 'Al', name: 'Aluminio',   col: 13, row: 3, n: 14, shells: [2, 8, 3],         fam: 'metal',      tags: ['home', 'tech'],        daily: 'En el papel de cocina, latas de refresco, bicicletas y aviones.' },
+      { z: 14, sym: 'Si', name: 'Silicio',    col: 14, row: 3, n: 14, shells: [2, 8, 4],         fam: 'metalloid',  tags: ['home', 'tech'],        daily: 'Es el corazón de los microchips, la arena de playa y el vidrio.' },
+      { z: 15, sym: 'P',  name: 'Fósforo',    col: 15, row: 3, n: 16, shells: [2, 8, 5],         fam: 'nonmetal',   tags: ['body', 'home'],        daily: 'Forma parte de tus huesos, tu ADN y las cabezas de las cerillas.' },
+      { z: 16, sym: 'S',  name: 'Azufre',     col: 16, row: 3, n: 16, shells: [2, 8, 6],         fam: 'nonmetal',   tags: ['body'],                daily: 'Sólido amarillo de olor intenso presente en volcanes y huevos.' },
+      { z: 17, sym: 'Cl', name: 'Cloro',      col: 17, row: 3, n: 18, shells: [2, 8, 7],         fam: 'nonmetal',   tags: ['home'],                daily: 'Desinfecta el agua de las piscinas y forma la sal común junto al sodio.' },
+      { z: 18, sym: 'Ar', name: 'Argón',      col: 18, row: 3, n: 22, shells: [2, 8, 8],         fam: 'noble',      tags: ['air', 'home'],         daily: 'Es el tercer gas más abundante del aire y rellena ventanas aislantes.' },
+      // Periodo 4
+      { z: 19, sym: 'K',  name: 'Potasio',    col: 1,  row: 4, n: 20, shells: [2, 8, 8, 1],      fam: 'metal',      tags: ['body', 'home'],        daily: 'Muy abundante en los plátanos; esencial para los impulsos nerviosos.' },
+      { z: 20, sym: 'Ca', name: 'Calcio',     col: 2,  row: 4, n: 20, shells: [2, 8, 8, 2],      fam: 'metal',      tags: ['body', 'home'],        daily: 'Da fuerza a tus huesos y dientes; está en la leche y la tiza.' },
+      { z: 21, sym: 'Sc', name: 'Escandio',   col: 3,  row: 4, n: 24, shells: [2, 8, 9, 2],      fam: 'transition', tags: ['tech'],                daily: 'Se mezcla con aluminio para hacer cuadros de bici muy resistentes.' },
+      { z: 22, sym: 'Ti', name: 'Titanio',    col: 4,  row: 4, n: 26, shells: [2, 8, 10, 2],     fam: 'transition', tags: ['tech', 'body'],        daily: 'Metal ligero que no se oxida: se usa en prótesis médicas y cohetes.' },
+      { z: 23, sym: 'V',  name: 'Vanadio',    col: 5,  row: 4, n: 28, shells: [2, 8, 11, 2],     fam: 'transition', tags: ['tech'],                daily: 'Endurece el acero de llaves inglesas y herramientas mecánicas.' },
+      { z: 24, sym: 'Cr', name: 'Cromo',      col: 6,  row: 4, n: 28, shells: [2, 8, 13, 1],     fam: 'transition', tags: ['home'],                daily: 'Da el brillo plateado a grifos y evita que el acero inoxidable se oxide.' },
+      { z: 25, sym: 'Mn', name: 'Manganeso',  col: 7,  row: 4, n: 30, shells: [2, 8, 13, 2],     fam: 'transition', tags: ['home', 'tech'],        daily: 'Se usa en pilas alcalinas y para fabricar aceros muy duros.' },
+      { z: 26, sym: 'Fe', name: 'Hierro',     col: 8,  row: 4, n: 30, shells: [2, 8, 14, 2],     fam: 'transition', tags: ['home', 'body'],        daily: 'Transporta oxígeno en tu sangre y forma el acero de edificios e imanes.' },
+      { z: 27, sym: 'Co', name: 'Cobalto',    col: 9,  row: 4, n: 32, shells: [2, 8, 15, 2],     fam: 'transition', tags: ['tech'],                daily: 'Da un color azul intenso al vidrio y mejora las baterías modernas.' },
+      { z: 28, sym: 'Ni', name: 'Níquel',     col: 10, row: 4, n: 31, shells: [2, 8, 16, 2],     fam: 'transition', tags: ['home'],                daily: 'Presente en monedas de euro y en cubiertos de acero inoxidable.' },
+      { z: 29, sym: 'Cu', name: 'Cobre',      col: 11, row: 4, n: 35, shells: [2, 8, 18, 1],     fam: 'transition', tags: ['home', 'tech'],        daily: 'Excelente conductor rojizo que forma casi todos los cables eléctricos.' },
+      { z: 30, sym: 'Zn', name: 'Zinc',       col: 12, row: 4, n: 35, shells: [2, 8, 18, 2],     fam: 'transition', tags: ['home', 'body'],        daily: 'Protege farolas y vallas de la corrosión y refuerza tus defensas.' },
+      { z: 31, sym: 'Ga', name: 'Galio',      col: 13, row: 4, n: 39, shells: [2, 8, 18, 3],     fam: 'metal',      tags: ['tech'],                daily: 'Metal curioso que se derrite con el calor de tu mano; se usa en LEDs.' },
+      { z: 32, sym: 'Ge', name: 'Germanio',   col: 14, row: 4, n: 41, shells: [2, 8, 18, 4],     fam: 'metalloid',  tags: ['tech'],                daily: 'Semiconductor utilizado en fibra óptica y lentes infrarrojas.' },
+      { z: 33, sym: 'As', name: 'Arsénico',   col: 15, row: 4, n: 42, shells: [2, 8, 18, 5],     fam: 'metalloid',  tags: ['tech'],                daily: 'Famoso históricamente por su toxicidad; hoy se usa en chips rápidos.' },
+      { z: 34, sym: 'Se', name: 'Selenio',    col: 16, row: 4, n: 45, shells: [2, 8, 18, 6],     fam: 'nonmetal',   tags: ['body', 'tech'],        daily: 'Cambia su conductividad con la luz; se usa en paneles solares.' },
+      { z: 35, sym: 'Br', name: 'Bromo',      col: 17, row: 4, n: 45, shells: [2, 8, 18, 7],     fam: 'nonmetal',   tags: ['home'],                daily: 'El único no metal que es líquido a temperatura ambiente (rojo oscuro).' },
+      { z: 36, sym: 'Kr', name: 'Kriptón',    col: 18, row: 4, n: 48, shells: [2, 8, 18, 8],     fam: 'noble',      tags: ['air', 'tech'],         daily: 'Gas noble muy estable usado en flashes fotográficos y faros potentes.' },
+      // Periodo 5 (esenciales de 2.º ESO)
+      { z: 37, sym: 'Rb', name: 'Rubidio',    col: 1,  row: 5, n: 48, shells: [2, 8, 18, 8, 1],  fam: 'metal',      tags: ['tech'],                daily: 'Se usa en relojes atómicos de alta precisión y satélites GPS.' },
+      { z: 38, sym: 'Sr', name: 'Estroncio',  col: 2,  row: 5, n: 50, shells: [2, 8, 18, 8, 2],  fam: 'metal',      tags: ['home'],                daily: 'Produce el color rojo intenso en los fuegos artificiales.' },
+      { z: 47, sym: 'Ag', name: 'Plata',      col: 11, row: 5, n: 60, shells: [2, 8, 18, 18, 1], fam: 'transition', tags: ['home', 'tech'],        daily: 'El mejor conductor eléctrico; en joyas, espejos y paneles solares.' },
+      { z: 50, sym: 'Sn', name: 'Estaño',     col: 14, row: 5, n: 69, shells: [2, 8, 18, 18, 4], fam: 'metal',      tags: ['home', 'tech'],        daily: 'Funde fácilmente y se usa para soldar circuitos electrónicos y hacer bronce.' },
+      { z: 53, sym: 'I',  name: 'Yodo',       col: 17, row: 5, n: 74, shells: [2, 8, 18, 18, 7], fam: 'nonmetal',   tags: ['home', 'body'],        daily: 'Desinfecta heridas en el botiquín y es clave para la glándula tiroides.' },
+      { z: 54, sym: 'Xe', name: 'Xenón',      col: 18, row: 5, n: 77, shells: [2, 8, 18, 18, 8], fam: 'noble',      tags: ['air', 'tech'],         daily: 'Ilumina faros potentes de coche y propulsa naves espaciales iónicas.' },
+      // Periodo 6 (esenciales de 2.º ESO)
+      { z: 55, sym: 'Cs', name: 'Cesio',      col: 1,  row: 6, n: 78, shells: [2, 8, 18, 18, 8, 1],  fam: 'metal',      tags: ['tech'],            daily: 'Define con exactitud la duración oficial de un segundo en los relojes atómicos.' },
+      { z: 56, sym: 'Ba', name: 'Bario',      col: 2,  row: 6, n: 81, shells: [2, 8, 18, 18, 8, 2],  fam: 'metal',      tags: ['home'],            daily: 'Da el color verde brillante a los fuegos artificiales y se usa en radiografías.' },
+      { z: 74, sym: 'W',  name: 'Wolframio',  col: 6,  row: 6, n: 110,shells: [2, 8, 18, 32, 12, 2], fam: 'transition', tags: ['home', 'tech'],    daily: 'El metal que aguanta más calor sin fundirse; se usaba en bombillas.' },
+      { z: 78, sym: 'Pt', name: 'Platino',    col: 10, row: 6, n: 117,shells: [2, 8, 18, 32, 17, 1], fam: 'transition', tags: ['tech'],            daily: 'Metal precioso muy resistente que limpia los gases de escape en coches.' },
+      { z: 79, sym: 'Au', name: 'Oro',        col: 11, row: 6, n: 118,shells: [2, 8, 18, 32, 18, 1], fam: 'transition', tags: ['home', 'tech'],    daily: 'Metal amarillo que nunca se oxida; está en joyas y conectores de móviles.' },
+      { z: 80, sym: 'Hg', name: 'Mercurio',   col: 12, row: 6, n: 121,shells: [2, 8, 18, 32, 18, 2], fam: 'transition', tags: ['home'],            daily: 'El único metal que es líquido a temperatura ambiente; se usaba en termómetros.' },
+      { z: 82, sym: 'Pb', name: 'Plomo',      col: 14, row: 6, n: 125,shells: [2, 8, 18, 32, 18, 4], fam: 'metal',      tags: ['tech'],            daily: 'Metal muy denso que bloquea los rayos X y se usa en baterías de coche.' },
+      { z: 86, sym: 'Rn', name: 'Radón',      col: 18, row: 6, n: 136,shells: [2, 8, 18, 32, 18, 8], fam: 'noble',      tags: ['air'],             daily: 'Gas noble radiactivo que emana de forma natural de algunas rocas graníticas.' }
+    ];
+
+    const QUIZ_QUESTIONS = [
+      { z: 8,  text: '¿Qué gas forma el 21 % del aire y necesitamos para respirar?' },
+      { z: 1,  text: '¿Qué elemento tiene solo 1 protón y forma parte del agua?' },
+      { z: 6,  text: '¿Qué elemento está en la mina de tu lápiz y en todos los seres vivos?' },
+      { z: 7,  text: '¿Qué gas es el más abundante del aire (casi el 78 %)?' },
+      { z: 2,  text: '¿Qué gas noble hace flotar los globos de cumpleaños?' },
+      { z: 11, text: '¿Qué metal, unido al cloro, forma la sal común de mesa?' },
+      { z: 20, text: '¿Qué metal da fuerza a tus huesos y dientes?' },
+      { z: 29, text: '¿Qué metal rojizo se usa en casi todos los cables eléctricos?' },
+      { z: 26, text: '¿Qué metal transporta el oxígeno en tu sangre y forma el acero?' },
+      { z: 14, text: '¿Qué semimetal es la base de los microchips y la arena de playa?' },
+      { z: 3,  text: '¿Qué metal ligero está dentro de las baterías de móviles y visores?' },
+      { z: 79, text: '¿Qué metal precioso amarillo nunca se oxida y lleva el símbolo Au?' },
+      { z: 80, text: '¿Cuál es el único metal líquido a temperatura ambiente?' },
+      { z: 47, text: '¿Qué metal precioso es el mejor conductor de la electricidad?' },
+      { z: 74, text: '¿Qué metal aguanta más calor sin fundirse y se usaba en filamentos de bombillas?' }
+    ];
+
+    // Recetas didácticas de moléculas para 2.º de ESO
+    const MOLECULES = [
+      {
+        id: 'H2O',
+        formula: 'H₂O',
+        name: 'Agua',
+        atoms: ['H', 'H', 'O'],
+        bondType: 'Enlace covalente',
+        desc: 'Dos gases muy distintos (Hidrógeno y Oxígeno) comparten electrones y forman un líquido esencial para la vida.',
+        daily: 'Está en el grifo, las nubes, los océanos y forma más del 60 % de tu cuerpo.',
+        layout: [
+          { sym: 'O', pos: [0, 0.02, 0], r: 0.068, color: '#ef4444' },
+          { sym: 'H', pos: [-0.088, -0.048, 0], r: 0.046, color: '#f8fafc' },
+          { sym: 'H', pos: [0.088, -0.048, 0], r: 0.046, color: '#f8fafc' }
+        ],
+        bonds: [[0, 1, 1], [0, 2, 1]]
+      },
+      {
+        id: 'NaCl',
+        formula: 'NaCl',
+        name: 'Sal común',
+        atoms: ['Na', 'Cl'],
+        bondType: 'Enlace iónico',
+        desc: '¡Magia química! El Sodio es un metal que arde con el agua y el Cloro es un gas tóxico, pero unidos forman sal comestible.',
+        daily: 'La usas cada día en la cocina y está disuelta en el agua del mar.',
+        layout: [
+          { sym: 'Na', pos: [-0.075, 0, 0], r: 0.066, color: '#a855f7' },
+          { sym: 'Cl', pos: [0.075, 0, 0], r: 0.076, color: '#22c55e' }
+        ],
+        bonds: [[0, 1, 1]]
+      },
+      {
+        id: 'CO2',
+        formula: 'CO₂',
+        name: 'Dióxido de carbono',
+        atoms: ['C', 'O', 'O'],
+        bondType: 'Enlace covalente doble',
+        desc: 'Un átomo de Carbono se une con doble enlace a dos de Oxígeno en línea recta.',
+        daily: 'Es el gas que expulsamos al respirar, las burbujas de los refrescos y el alimento de las plantas.',
+        layout: [
+          { sym: 'C', pos: [0, 0, 0], r: 0.064, color: '#334155' },
+          { sym: 'O', pos: [-0.135, 0, 0], r: 0.060, color: '#ef4444' },
+          { sym: 'O', pos: [0.135, 0, 0], r: 0.060, color: '#ef4444' }
+        ],
+        bonds: [[0, 1, 2], [0, 2, 2]]
+      },
+      {
+        id: 'O2',
+        formula: 'O₂',
+        name: 'Oxígeno del aire',
+        atoms: ['O', 'O'],
+        bondType: 'Enlace covalente doble',
+        desc: 'En la naturaleza el oxígeno no viaja solo: dos átomos comparten electrones formando una pareja estable.',
+        daily: 'Supone el 21 % del aire que entra en tus pulmones en cada respiración.',
+        layout: [
+          { sym: 'O', pos: [-0.068, 0, 0], r: 0.064, color: '#ef4444' },
+          { sym: 'O', pos: [0.068, 0, 0], r: 0.064, color: '#ef4444' }
+        ],
+        bonds: [[0, 1, 2]]
+      },
+      {
+        id: 'N2',
+        formula: 'N₂',
+        name: 'Nitrógeno del aire',
+        atoms: ['N', 'N'],
+        bondType: 'Enlace covalente triple',
+        desc: 'Dos átomos de Nitrógeno unidos por un enlace triple muy fuerte y estable.',
+        daily: 'Es el gas mayoritario de nuestra atmósfera: forma casi el 78 % del aire.',
+        layout: [
+          { sym: 'N', pos: [-0.066, 0, 0], r: 0.062, color: '#3b82f6' },
+          { sym: 'N', pos: [0.066, 0, 0], r: 0.062, color: '#3b82f6' }
+        ],
+        bonds: [[0, 1, 3]]
+      },
+      {
+        id: 'HCl',
+        formula: 'HCl',
+        name: 'Ácido clorhídrico',
+        atoms: ['H', 'Cl'],
+        bondType: 'Enlace covalente',
+        desc: 'Un átomo pequeño de Hidrógeno unido a un átomo grande de Cloro.',
+        daily: 'Aunque es muy ácido, nuestro estómago lo produce en pequeñas cantidades para digerir la comida.',
+        layout: [
+          { sym: 'H', pos: [-0.078, 0, 0], r: 0.046, color: '#f8fafc' },
+          { sym: 'Cl', pos: [0.056, 0, 0], r: 0.076, color: '#22c55e' }
+        ],
+        bonds: [[0, 1, 1]]
+      }
+    ];
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL Y AUDIO SINTETIZADO SUAVE
+    // =========================================================================
+    const state = {
+      activeFilter: 'all',
+      hoveredTile: null,
+      selectedElement: null,
+      selectedTile: null,
+      orbitsPaused: false,
+      soundEnabled: true,
+      isXR: false,
+      isAR: false,
+      // Modo Reto (funciona en 2D y en 3D dentro de Meta Quest 3)
+      quizActive: false,
+      quizCurrent: null,
+      quizScore: 0,
+      // Modo Laboratorio de Moléculas
+      labMode: false,
+      labAtoms: [],
+      activeMoleculeGroup: null,
+      activeMoleculeHit: null,
+      activeMoleculeData: null,
+      moleculePanel3D: null,
+      bondBeamLines: [],
+      sparkles: [],
+      // Átomo activo en modo Exploración (generado bajo demanda)
+      activeAtomGroup: null,
+      atomHitSphere: null,
+      atomTransition: null,
+      atomUserScale: 1.0,
+      electronOrbits: [],
+      infoPanel3D: null,
+      // Interacción ratón / táctil
+      isDraggingAtom: false,
+      draggedLabAtom: null,
+      dragPlane: new THREE.Plane(),
+      dragIntersect: new THREE.Vector3(),
+      pointerDownPos: new THREE.Vector2(),
+      lastPointerPos: new THREE.Vector2(),
+      // Escalado a dos manos WebXR
+      twoHandScaleStartDist: 0,
+      twoHandScaleInitial: 1
+    };
+
+    let audioCtx = null;
+    function playSound(type) {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        if (type === 'molecule') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(freq, now + idx * 0.055);
+            g.gain.setValueAtTime(0.065, now + idx * 0.055);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.42);
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start(now + idx * 0.055);
+            o.stop(now + idx * 0.055 + 0.44);
+          });
+          return;
+        }
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'extract') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(680, now + 0.14);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        } else if (type === 'return') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(540, now);
+          osc.frequency.exponentialRampToValueAtTime(320, now + 0.12);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else if (type === 'correct') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          osc.frequency.setValueAtTime(783.99, now + 0.16);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else if (type === 'wrong') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.linearRampToValueAtTime(190, now + 0.16);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } else {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(600, now);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.start(now);
+          osc.stop(now + 0.07);
+        }
+      } catch (_) {
+        // Silencioso si el navegador bloquea audio antes de interacción
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3400);
+    }
+
+    // =========================================================================
+    // 3. ESCENA THREE.JS, ILUMINACIÓN SERENA Y ENTORNO
+    // =========================================================================
+    let scene, camera, renderer, controls, studioEnvGroup;
+    const STUDIO_BG_COLOR = new THREE.Color(0xeaf3fb);
+    const clock = new THREE.Clock();
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    // Vectores y matrices reutilizables para evitar garbage collection en el bucle XR
+    const tempPosA = new THREE.Vector3();
+    const tempPosB = new THREE.Vector3();
+    const tempDir = new THREE.Vector3();
+    const tempQuat = new THREE.Quaternion();
+    const tempMatrix = new THREE.Matrix4();
+
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = STUDIO_BG_COLOR;
+
+      camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 40);
+      camera.position.set(0, 1.48, 0.92);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.xr.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 1.32, -1.55);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 0.65;
+      controls.maxDistance = 4.2;
+      controls.maxPolarAngle = Math.PI * 0.72;
+      controls.update();
+
+      // Iluminación limpia y luminosa (sin fondos opresivos)
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.25);
+      hemi.position.set(0, 4, 0);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+      dirLight.position.set(2.2, 4.2, 2.5);
+      scene.add(dirLight);
+
+      const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.55);
+      fillLight.position.set(-2.5, 1.8, 1.2);
+      scene.add(fillLight);
+
+      // Entorno de aula sereno (se oculta al usar Passthrough AR)
+      studioEnvGroup = new THREE.Group();
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(7, 48),
+        new THREE.MeshStandardMaterial({ color: 0xf1f7fc, roughness: 0.92, metalness: 0.0 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0;
+      studioEnvGroup.add(floor);
+
+      const grid = new THREE.GridHelper(10, 24, 0xcbd5e1, 0xe2e8f0);
+      grid.position.y = 0.004;
+      studioEnvGroup.add(grid);
+      scene.add(studioEnvGroup);
+
+      window.addEventListener('resize', () => {
+        if (state.isXR) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 4. UTILIDADES DE CANVAS 2D PARA TEXTURAS NÍTIDAS EN 3D
+    // =========================================================================
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 3) {
+      const words = text.split(' ');
+      let line = '';
+      let lineCount = 0;
+      for (let i = 0; i < words.length; i++) {
+        const testLine = line ? `${line} ${words[i]}` : words[i];
+        if (ctx.measureText(testLine).width > maxWidth && line) {
+          lineCount++;
+          if (lineCount >= maxLines) {
+            ctx.fillText(line + '…', x, y);
+            return;
+          }
+          ctx.fillText(line, x, y);
+          line = words[i];
+          y += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      if (line) ctx.fillText(line, x, y);
+    }
+
+    function draw3DButtonTexture(canvas, label, isActive, idleBg = '#ffffff', activeBg = '#0f172a') {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawRoundedRect(ctx, 6, 6, canvas.width - 12, canvas.height - 12, 26);
+      ctx.fillStyle = isActive ? activeBg : idleBg;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = isActive ? activeBg : '#cbd5e1';
+      ctx.stroke();
+
+      ctx.fillStyle = isActive ? '#ffffff' : '#1e293b';
+      ctx.font = '700 32px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 2);
+    }
+
+    function createTileTexture(el) {
+      const fam = FAMILIES[el.fam];
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      // Fondo suave con borde de familia
+      drawRoundedRect(ctx, 10, 10, 236, 236, 30);
+      ctx.fillStyle = fam.bg;
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = fam.color;
+      ctx.stroke();
+
+      // Número atómico
+      ctx.fillStyle = fam.text;
+      ctx.font = '800 38px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(String(el.z), 30, 26);
+
+      // Símbolo químico
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 94px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(el.sym, 128, 126);
+
+      // Nombre
+      ctx.fillStyle = fam.text;
+      ctx.font = '700 30px Inter, sans-serif';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(el.name, 128, 224, 206);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // =========================================================================
+    // 5. TABLA PERIÓDICA 3D (ARCO ERGONÓMICO + BOTONES 3D PARA QUEST 3)
+    // =========================================================================
+    const tileMeshes = [];
+    const interactiveObjects = [];
+    let tableGroup, xrUiGroup, previewCanvas, previewTex;
+    const filterButtons3D = [];
+    const modeButtons3D = [];
+
+    function buildPeriodicTable() {
+      tableGroup = new THREE.Group();
+      tableGroup.position.set(0, 1.32, -1.62);
+      scene.add(tableGroup);
+
+      const tileSize = 0.116;
+      const colStepAngle = 0.058;
+      const arcRadius = 2.22;
+      const rowSpacing = 0.132;
+      const tileGeo = new THREE.BoxGeometry(tileSize, tileSize, 0.014);
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+
+      ELEMENTS.forEach((el) => {
+        const colCentered = el.col - 9.5;
+        const rowCentered = 3.5 - el.row;
+        const angle = colCentered * colStepAngle;
+
+        const x = Math.sin(angle) * arcRadius;
+        const z = (Math.cos(angle) * arcRadius) - arcRadius;
+        const y = rowCentered * rowSpacing;
+
+        const frontMat = new THREE.MeshStandardMaterial({
+          map: createTileTexture(el),
+          roughness: 0.42,
+          metalness: 0.02,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        const mesh = new THREE.Mesh(tileGeo, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
+        mesh.position.set(x, y, z);
+        mesh.rotation.y = -angle;
+
+        const forwardDir = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle)).normalize();
+        mesh.userData = {
+          type: 'tile',
+          element: el,
+          basePos: mesh.position.clone(),
+          forwardDir,
+          frontMat
+        };
+
+        tableGroup.add(mesh);
+        tileMeshes.push(mesh);
+        interactiveObjects.push(mesh);
+      });
+
+      // Barra 3D superior (vista previa, reto 3D, modos y filtros para Meta Quest 3)
+      xrUiGroup = new THREE.Group();
+      xrUiGroup.position.set(0, 0.56, 0.06);
+      tableGroup.add(xrUiGroup);
+
+      previewCanvas = document.createElement('canvas');
+      previewCanvas.width = 1024;
+      previewCanvas.height = 176;
+      previewTex = new THREE.CanvasTexture(previewCanvas);
+      previewTex.colorSpace = THREE.SRGBColorSpace;
+
+      const previewMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.48, 0.25),
+        new THREE.MeshBasicMaterial({ map: previewTex, transparent: true })
+      );
+      previewMesh.position.set(0, 0.14, 0);
+      xrUiGroup.add(previewMesh);
+      draw3DPreviewBar(null);
+
+      // Fila superior de modos 3D para Meta Quest 3
+      const MODE_DEFS = [
+        { id: 'lab',   label: '🧪 Moléculas', x: -0.34, activeBg: '#0d9488' },
+        { id: 'quiz',  label: '🎯 Reto 3D',   x:  0.00, activeBg: '#4f46e5' },
+        { id: 'clear', label: '↩ Limpiar',    x:  0.34, activeBg: '#334155' }
+      ];
+      MODE_DEFS.forEach((m) => {
+        const c = document.createElement('canvas');
+        c.width = 360;
+        c.height = 96;
+        draw3DButtonTexture(c, m.label, false, '#ffffff', m.activeBg);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const btnMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.30, 0.078),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+        );
+        btnMesh.position.set(m.x, 0.315, 0.01);
+        btnMesh.userData = {
+          type: 'modeBtn',
+          modeId: m.id,
+          label: m.label,
+          activeBg: m.activeBg,
+          canvas: c,
+          texture: tex
+        };
+        xrUiGroup.add(btnMesh);
+        modeButtons3D.push(btnMesh);
+        interactiveObjects.push(btnMesh);
+      });
+
+      // Fila de filtros cotidianos en 3D
+      const FILTER_DEFS = [
+        { id: 'all',  label: 'Todos',        x: -0.58 },
+        { id: 'home', label: '🏠 Casa',      x: -0.29 },
+        { id: 'air',  label: '💨 Aire',      x:  0.00 },
+        { id: 'body', label: '🫀 Cuerpo',    x:  0.29 },
+        { id: 'tech', label: '⚡ Tecnología', x:  0.58 }
+      ];
+      FILTER_DEFS.forEach((f) => {
+        const c = document.createElement('canvas');
+        c.width = 320;
+        c.height = 92;
+        draw3DButtonTexture(c, f.label, f.id === 'all');
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const btnMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.26, 0.074),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+        );
+        btnMesh.position.set(f.x, -0.04, 0.01);
+        btnMesh.userData = {
+          type: 'filterBtn',
+          filterId: f.id,
+          label: f.label,
+          canvas: c,
+          texture: tex
+        };
+        xrUiGroup.add(btnMesh);
+        filterButtons3D.push(btnMesh);
+        interactiveObjects.push(btnMesh);
+      });
+    }
+
+    function draw3DPreviewBar(el) {
+      if (!previewCanvas) return;
+      const ctx = previewCanvas.getContext('2d');
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+
+      // Si el Modo Reto está activo, la barra 3D se convierte en la tarjeta del Reto 3D
+      if (state.quizActive && state.quizCurrent) {
+        drawRoundedRect(ctx, 8, 8, previewCanvas.width - 16, previewCanvas.height - 16, 30);
+        ctx.fillStyle = 'rgba(238, 242, 255, 0.97)';
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#4f46e5';
+        ctx.stroke();
+
+        drawRoundedRect(ctx, 26, 28, 168, 120, 22);
+        ctx.fillStyle = '#4f46e5';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 24px Inter, sans-serif';
+        ctx.fillText('RETO 3D', 110, 62);
+        ctx.font = '800 38px Inter, sans-serif';
+        ctx.fillText(`⭐ ${state.quizScore}`, 110, 112);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#1e1b4b';
+        ctx.font = '700 30px Inter, sans-serif';
+        wrapCanvasText(ctx, state.quizCurrent.text, 220, 66, 770, 42, 2);
+        previewTex.needsUpdate = true;
+        return;
+      }
+
+      // Si el Laboratorio de Moléculas está activo y no estamos señalando una casilla
+      if (state.labMode && !el) {
+        drawRoundedRect(ctx, 8, 8, previewCanvas.width - 16, previewCanvas.height - 16, 30);
+        ctx.fillStyle = 'rgba(240, 253, 250, 0.96)';
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#0d9488';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#115e59';
+        ctx.font = '800 30px Inter, sans-serif';
+        const syms = state.labAtoms.map((a) => a.element.sym).join('  +  ');
+        const headerText = state.labAtoms.length > 0
+          ? `🧪 En mesa: ${syms}  ·  Acércalos con tus manos para enlazarlos`
+          : '🧪 Laboratorio activo · Saca H+H+O, Na+Cl, C+O+O, O+O, N+N o H+Cl';
+        ctx.fillText(headerText, previewCanvas.width / 2, previewCanvas.height / 2, 960);
+        previewTex.needsUpdate = true;
+        return;
+      }
+
+      drawRoundedRect(ctx, 8, 8, previewCanvas.width - 16, previewCanvas.height - 16, 30);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = el ? FAMILIES[el.fam].color : '#cbd5e1';
+      ctx.stroke();
+
+      if (!el) {
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 34px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Señala o pellizca un elemento para extraer su átomo en 3D', previewCanvas.width / 2, previewCanvas.height / 2);
+      } else {
+        const fam = FAMILIES[el.fam];
+        drawRoundedRect(ctx, 26, 26, 124, 124, 24);
+        ctx.fillStyle = fam.color;
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 54px Inter, sans-serif';
+        ctx.fillText(el.sym, 88, 92);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 36px Inter, sans-serif';
+        ctx.fillText(`${el.name}  (Z = ${el.z})  ·  ${fam.label}`, 176, 60);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 27px Inter, sans-serif';
+        wrapCanvasText(ctx, el.daily, 176, 108, 816, 34, 2);
+      }
+      previewTex.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 6. GENERACIÓN DE ÁTOMOS BAJO DEMANDA (INSTANCEDMESH PARA FLUIDEZ EN QUEST 3)
+    // =========================================================================
+    const sharedGeo = {
+      nucleon: new THREE.SphereGeometry(0.015, 14, 12),
+      electron: new THREE.SphereGeometry(0.009, 14, 12),
+      grabSphere: new THREE.SphereGeometry(0.25, 16, 12),
+      sparkle: new THREE.SphereGeometry(0.008, 8, 6)
+    };
+
+    const sharedMat = {
+      proton: new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.08 }),
+      neutron: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.05 }),
+      electron: new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        transparent: true,
+        opacity: 1.0
+      }),
+      orbitRing: new THREE.MeshBasicMaterial({
+        color: 0x64748b,
+        transparent: true,
+        opacity: 0.32
+      }),
+      invisibleHit: new THREE.MeshBasicMaterial({ visible: false })
+    };
+
+    function createAtomModel(el) {
+      const atomGroup = new THREE.Group();
+
+      // 1) Núcleo compacto con InstancedMesh (muy ligero incluso con Z=86)
+      const totalNucleons = el.z + el.n;
+      const nucScale = totalNucleons > 100 ? 0.62 : (totalNucleons > 45 ? 0.76 : 1.0);
+      const packRadius = totalNucleons <= 1 ? 0 : (0.014 * Math.pow(totalNucleons, 1 / 3) * nucScale);
+
+      const protonMesh = new THREE.InstancedMesh(sharedGeo.nucleon, sharedMat.proton, el.z);
+      const neutronMesh = el.n > 0 ? new THREE.InstancedMesh(sharedGeo.nucleon, sharedMat.neutron, el.n) : null;
+
+      // Mezclar índices de protones y neutrones para aspecto natural
+      const types = [];
+      for (let i = 0; i < el.z; i++) types.push('p');
+      for (let i = 0; i < el.n; i++) types.push('n');
+      for (let i = types.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = types[i];
+        types[i] = types[j];
+        types[j] = tmp;
+      }
+
+      let pIdx = 0;
+      let nIdx = 0;
+      const dummy = new THREE.Object3D();
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+      for (let i = 0; i < totalNucleons; i++) {
+        if (totalNucleons === 1) {
+          dummy.position.set(0, 0, 0);
+        } else {
+          const frac = (i + 0.5) / totalNucleons;
+          const r = packRadius * Math.cbrt(frac);
+          const y = 1 - 2 * frac;
+          const radAtY = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = goldenAngle * i;
+          dummy.position.set(Math.cos(theta) * radAtY * r, y * r, Math.sin(theta) * radAtY * r);
+        }
+        dummy.scale.setScalar(nucScale);
+        dummy.updateMatrix();
+        if (types[i] === 'p') {
+          protonMesh.setMatrixAt(pIdx++, dummy.matrix);
+        } else if (neutronMesh) {
+          neutronMesh.setMatrixAt(nIdx++, dummy.matrix);
+        }
+      }
+      protonMesh.instanceMatrix.needsUpdate = true;
+      atomGroup.add(protonMesh);
+      if (neutronMesh) {
+        neutronMesh.instanceMatrix.needsUpdate = true;
+        atomGroup.add(neutronMesh);
+      }
+
+      // 2) Capas electrónicas (órbitas proporcionadas para 1 a 6 capas)
+      const orbits = [];
+      const shellCount = el.shells.length;
+      const baseR = Math.max(0.088, packRadius + 0.048);
+      const stepR = shellCount >= 5 ? 0.029 : (shellCount === 4 ? 0.036 : 0.044);
+
+      el.shells.forEach((eCount, sIdx) => {
+        const r = baseR + sIdx * stepR;
+        const tiltGroup = new THREE.Group();
+        tiltGroup.rotation.x = 0.28 + (sIdx % 3) * 0.42;
+        tiltGroup.rotation.y = (sIdx * 0.75) % Math.PI;
+
+        const ringGeo = new THREE.TorusGeometry(r, 0.0014, 8, 64);
+        const ring = new THREE.Mesh(ringGeo, sharedMat.orbitRing);
+        ring.userData.disposableGeo = true;
+        tiltGroup.add(ring);
+
+        const holder = new THREE.Group();
+        for (let e = 0; e < eCount; e++) {
+          const angle = (e / eCount) * Math.PI * 2;
+          const eMesh = new THREE.Mesh(sharedGeo.electron, sharedMat.electron);
+          eMesh.position.set(Math.cos(angle) * r, Math.sin(angle) * r, 0);
+          holder.add(eMesh);
+        }
+        tiltGroup.add(holder);
+        atomGroup.add(tiltGroup);
+
+        orbits.push({
+          holder,
+          speed: (1.35 - sIdx * 0.16) * (sIdx % 2 === 0 ? 1 : -1)
+        });
+      });
+
+      // Esfera invisible para facilitar el agarre con pellizco o ratón
+      const hitSphere = new THREE.Mesh(sharedGeo.grabSphere, sharedMat.invisibleHit);
+      const outerR = baseR + (shellCount - 1) * stepR + 0.04;
+      hitSphere.scale.setScalar(Math.max(0.85, outerR / 0.25));
+      atomGroup.add(hitSphere);
+
+      return { atomGroup, orbits, hitSphere };
+    }
+
+    function create3DInfoPanel(el) {
+      const fam = FAMILIES[el.fam];
+      const panelGroup = new THREE.Group();
+      const textures = [];
+      const buttons = [];
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 760;
+      canvas.height = 520;
+      const ctx = canvas.getContext('2d');
+
+      drawRoundedRect(ctx, 10, 10, 740, 500, 42);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = fam.color;
+      ctx.stroke();
+
+      // Insignia símbolo
+      drawRoundedRect(ctx, 36, 36, 128, 128, 28);
+      ctx.fillStyle = fam.color;
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 58px Inter, sans-serif';
+      ctx.fillText(el.sym, 100, 104);
+
+      // Nombre y familia
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 48px Inter, sans-serif';
+      ctx.fillText(el.name, 188, 82);
+      ctx.fillStyle = fam.text;
+      ctx.font = '700 28px Inter, sans-serif';
+      ctx.fillText(`${fam.label}  ·  Número atómico Z = ${el.z}`, 188, 134);
+
+      // Cajas de partículas
+      const stats = [
+        { label: 'Protones (+)',   val: el.z, bg: '#ffe4e6', fg: '#be123c', x: 36 },
+        { label: 'Neutrones (0)',  val: el.n, bg: '#f1f5f9', fg: '#334155', x: 274 },
+        { label: 'Electrones (−)', val: el.z, bg: '#e0f2fe', fg: '#0369a1', x: 512 }
+      ];
+      stats.forEach((s) => {
+        drawRoundedRect(ctx, s.x, 192, 212, 114, 24);
+        ctx.fillStyle = s.bg;
+        ctx.fill();
+        ctx.fillStyle = s.fg;
+        ctx.textAlign = 'center';
+        ctx.font = '700 23px Inter, sans-serif';
+        ctx.fillText(s.label, s.x + 106, 226);
+        ctx.font = '800 44px Inter, sans-serif';
+        ctx.fillText(String(s.val), s.x + 106, 276);
+      });
+
+      // Ejemplo cotidiano
+      drawRoundedRect(ctx, 36, 330, 688, 148, 26);
+      ctx.fillStyle = '#fffbeb';
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#b45309';
+      ctx.font = '800 22px Inter, sans-serif';
+      ctx.fillText('EN TU VIDA COTIDIANA', 60, 366);
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '600 27px Inter, sans-serif';
+      wrapCanvasText(ctx, el.daily, 60, 408, 640, 36, 2);
+
+      const mainTex = new THREE.CanvasTexture(canvas);
+      mainTex.colorSpace = THREE.SRGBColorSpace;
+      textures.push(mainTex);
+
+      const mainMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.56, 0.38),
+        new THREE.MeshBasicMaterial({ map: mainTex, transparent: true })
+      );
+      panelGroup.add(mainMesh);
+
+      // Botones 3D bajo la ficha para Meta Quest 3
+      const btnSpecs = [
+        { type: 'toggleOrbitBtn', label: state.orbitsPaused ? '▶ Reanudar' : '⏸ Pausar', x: -0.145, bg: '#f1f5f9', active: false },
+        { type: 'returnAtomBtn',  label: '↩ Devolver',                                  x:  0.145, bg: '#0f172a', active: true }
+      ];
+      btnSpecs.forEach((b) => {
+        const bc = document.createElement('canvas');
+        bc.width = 340;
+        bc.height = 92;
+        draw3DButtonTexture(bc, b.label, b.active, b.bg, '#0f172a');
+        const bTex = new THREE.CanvasTexture(bc);
+        bTex.colorSpace = THREE.SRGBColorSpace;
+        textures.push(bTex);
+
+        const bMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.26, 0.072),
+          new THREE.MeshBasicMaterial({ map: bTex, transparent: true })
+        );
+        bMesh.position.set(b.x, -0.24, 0.01);
+        bMesh.userData = { type: b.type, canvas: bc, texture: bTex };
+        panelGroup.add(bMesh);
+        buttons.push(bMesh);
+        interactiveObjects.push(bMesh);
+      });
+
+      panelGroup.position.set(0.50, 1.32, -0.78);
+      panelGroup.rotation.y = -0.34;
+      panelGroup.visible = state.isXR;
+      panelGroup.userData = { textures, buttons };
+      scene.add(panelGroup);
+      return panelGroup;
+    }
+
+    function clearXRGrabReferences() {
+      xrHands.forEach((h) => { h.grabbedItem = null; });
+      xrControllers.forEach((c) => { c.grabbedItem = null; });
+    }
+
+    function disposeActiveAtomAndPanel() {
+      if (state.activeAtomGroup) {
+        scene.remove(state.activeAtomGroup);
+        state.activeAtomGroup.traverse((obj) => {
+          if (obj.userData && obj.userData.disposableGeo && obj.geometry) {
+            obj.geometry.dispose();
+          }
+        });
+        state.activeAtomGroup = null;
+        state.atomHitSphere = null;
+        state.electronOrbits = [];
+        state.atomTransition = null;
+      }
+
+      if (state.infoPanel3D) {
+        const { textures, buttons } = state.infoPanel3D.userData;
+        (buttons || []).forEach((btn) => {
+          const idx = interactiveObjects.indexOf(btn);
+          if (idx !== -1) interactiveObjects.splice(idx, 1);
+        });
+        (textures || []).forEach((t) => t.dispose());
+        state.infoPanel3D.traverse((obj) => {
+          if (obj.isMesh) {
+            if (obj.material) obj.material.dispose();
+            if (obj.geometry) obj.geometry.dispose();
+          }
+        });
+        scene.remove(state.infoPanel3D);
+        state.infoPanel3D = null;
+      }
+
+      clearXRGrabReferences();
+      state.twoHandScaleStartDist = 0;
+      state.atomUserScale = 1.0;
+      const slider = document.getElementById('atom-zoom-slider');
+      if (slider) slider.value = '1.0';
+    }
+
+    function selectElement(el, tileMesh) {
+      disposeActiveAtomAndPanel();
+      state.selectedElement = el;
+      state.selectedTile = tileMesh || null;
+      state.orbitsPaused = false;
+      document.getElementById('btn-toggle-orbit').textContent = '⏸ Pausar órbitas';
+
+      const { atomGroup, orbits, hitSphere } = createAtomModel(el);
+      const startPos = new THREE.Vector3(0, 1.32, -1.5);
+      if (tileMesh) tileMesh.getWorldPosition(startPos);
+
+      atomGroup.position.copy(startPos);
+      atomGroup.scale.setScalar(0.12);
+      scene.add(atomGroup);
+
+      state.activeAtomGroup = atomGroup;
+      state.electronOrbits = orbits;
+      state.atomHitSphere = hitSphere;
+
+      const targetPos = state.isXR
+        ? new THREE.Vector3(0, 1.32, -0.68)
+        : new THREE.Vector3(-0.08, 1.34, -0.52);
+
+      state.atomTransition = {
+        mode: 'in',
+        progress: 0,
+        from: startPos,
+        to: targetPos
+      };
+
+      state.infoPanel3D = create3DInfoPanel(el);
+      update2DAtomCard(el);
+      draw3DPreviewBar(el);
+      playSound('extract');
+    }
+
+    function returnActiveAtom() {
+      if (!state.activeAtomGroup || !state.selectedElement) return;
+      playSound('return');
+      const targetPos = new THREE.Vector3(0, 1.32, -1.5);
+      if (state.selectedTile) state.selectedTile.getWorldPosition(targetPos);
+
+      state.atomTransition = {
+        mode: 'out',
+        progress: 0,
+        from: state.activeAtomGroup.position.clone(),
+        to: targetPos
+      };
+      clearXRGrabReferences();
+      state.selectedElement = null;
+      state.selectedTile = null;
+      update2DAtomCard(null);
+      draw3DPreviewBar(null);
+    }
+
+    function toggleOrbitsPaused() {
+      state.orbitsPaused = !state.orbitsPaused;
+      playSound('click');
+      document.getElementById('btn-toggle-orbit').textContent = state.orbitsPaused ? '▶ Reanudar' : '⏸ Pausar órbitas';
+      if (state.infoPanel3D && state.infoPanel3D.userData.buttons) {
+        const btn = state.infoPanel3D.userData.buttons.find((b) => b.userData.type === 'toggleOrbitBtn');
+        if (btn) {
+          draw3DButtonTexture(btn.userData.canvas, state.orbitsPaused ? '▶ Reanudar' : '⏸ Pausar', false, '#f1f5f9', '#0f172a');
+          btn.userData.texture.needsUpdate = true;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. LABORATORIO DE MOLÉCULAS (MULTI-ÁTOMO, HACES MAGNÉTICOS Y FUSIÓN 3D)
+    // =========================================================================
+    function refresh3DModeButtons() {
+      modeButtons3D.forEach((btn) => {
+        const isActive =
+          (btn.userData.modeId === 'lab' && state.labMode) ||
+          (btn.userData.modeId === 'quiz' && state.quizActive);
+        draw3DButtonTexture(btn.userData.canvas, btn.userData.label, isActive, '#ffffff', btn.userData.activeBg);
+        btn.userData.texture.needsUpdate = true;
+      });
+    }
+
+    function findMatchingMolecule(atomList) {
+      if (atomList.length < 2) return null;
+      const syms = atomList.map((a) => a.element.sym).sort().join(',');
+      return MOLECULES.find((m) => [...m.atoms].sort().join(',') === syms) || null;
+    }
+
+    function updateLabBannerUI() {
+      const slotsEl = document.getElementById('lab-slots');
+      const fuseBtn = document.getElementById('btn-lab-fuse');
+      const count = state.labAtoms.length;
+      if (count === 0) {
+        slotsEl.textContent = 'Mesa vacía (0/3)';
+      } else {
+        slotsEl.textContent = `${state.labAtoms.map((a) => a.element.sym).join(' + ')} (${count}/3)`;
+      }
+      const match = findMatchingMolecule(state.labAtoms);
+      if (match) {
+        fuseBtn.textContent = `✨ Enlazar ${match.formula}`;
+        fuseBtn.classList.remove('hidden');
+      } else {
+        fuseBtn.classList.add('hidden');
+      }
+      draw3DPreviewBar(null);
+    }
+
+    function clearBondBeams() {
+      state.bondBeamLines.forEach((line) => {
+        scene.remove(line);
+        line.geometry.dispose();
+        line.material.dispose();
+      });
+      state.bondBeamLines = [];
+    }
+
+    function disposeLabAtoms() {
+      state.labAtoms.forEach((la) => {
+        scene.remove(la.group);
+        la.group.traverse((obj) => {
+          if (obj.userData && obj.userData.disposableGeo && obj.geometry) {
+            obj.geometry.dispose();
+          }
+        });
+      });
+      state.labAtoms = [];
+      clearBondBeams();
+      clearXRGrabReferences();
+    }
+
+    function disposeActiveMolecule() {
+      if (state.activeMoleculeGroup) {
+        scene.remove(state.activeMoleculeGroup);
+        state.activeMoleculeGroup.traverse((obj) => {
+          if (obj.isMesh || obj.isSprite) {
+            if (obj.geometry && obj.geometry !== sharedGeo.grabSphere) {
+              obj.geometry.dispose();
+            }
+            if (obj.material && obj.material !== sharedMat.invisibleHit) {
+              if (obj.material.map) obj.material.map.dispose();
+              obj.material.dispose();
+            }
+          }
+        });
+        state.activeMoleculeGroup = null;
+        state.activeMoleculeHit = null;
+        state.activeMoleculeData = null;
+      }
+
+      if (state.moleculePanel3D) {
+        (state.moleculePanel3D.userData.textures || []).forEach((t) => t.dispose());
+        state.moleculePanel3D.traverse((obj) => {
+          if (obj.isMesh) {
+            if (obj.material) obj.material.dispose();
+            if (obj.geometry) obj.geometry.dispose();
+          }
+        });
+        scene.remove(state.moleculePanel3D);
+        state.moleculePanel3D = null;
+      }
+
+      document.getElementById('molecule-card').classList.add('hidden');
+      clearXRGrabReferences();
+    }
+
+    function toggleLabMode(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !state.labMode;
+      if (next === state.labMode) return;
+      state.labMode = next;
+      playSound('click');
+
+      if (state.labMode) {
+        if (state.quizActive) toggleQuizMode(false);
+        disposeActiveAtomAndPanel();
+        state.selectedElement = null;
+        state.selectedTile = null;
+        update2DAtomCard(null);
+        document.getElementById('lab-banner').classList.remove('hidden');
+        document.getElementById('btn-lab').classList.add('ring-2', 'ring-teal-500', 'bg-teal-50');
+        showToast('🧪 Modo Moléculas · Saca 2 o 3 átomos y acércalos para enlazarlos');
+      } else {
+        disposeLabAtoms();
+        disposeActiveMolecule();
+        document.getElementById('lab-banner').classList.add('hidden');
+        document.getElementById('btn-lab').classList.remove('ring-2', 'ring-teal-500', 'bg-teal-50');
+      }
+
+      updateLabBannerUI();
+      refresh3DModeButtons();
+    }
+
+    function addAtomToLab(el, tileMesh) {
+      if (state.activeMoleculeGroup) disposeActiveMolecule();
+      if (state.labAtoms.length >= 3) {
+        const oldest = state.labAtoms.shift();
+        scene.remove(oldest.group);
+        oldest.group.traverse((obj) => {
+          if (obj.userData && obj.userData.disposableGeo && obj.geometry) obj.geometry.dispose();
+        });
+      }
+
+      const { atomGroup, orbits, hitSphere } = createAtomModel(el);
+      const slotIdx = state.labAtoms.length;
+      const slotX = [-0.28, 0.28, 0.0][slotIdx];
+      const slotY = [1.24, 1.24, 1.45][slotIdx];
+      const slotZ = state.isXR ? -0.62 : -0.48;
+
+      const startPos = new THREE.Vector3(0, 1.32, -1.5);
+      if (tileMesh) tileMesh.getWorldPosition(startPos);
+
+      atomGroup.position.copy(startPos);
+      atomGroup.scale.setScalar(0.12);
+      scene.add(atomGroup);
+
+      state.labAtoms.push({
+        id: Math.random().toString(36).slice(2),
+        element: el,
+        group: atomGroup,
+        orbits,
+        hitSphere,
+        targetScale: 0.72,
+        transition: {
+          progress: 0,
+          from: startPos,
+          to: new THREE.Vector3(slotX, slotY, slotZ)
+        }
+      });
+
+      playSound('extract');
+      updateLabBannerUI();
+
+      const match = findMatchingMolecule(state.labAtoms);
+      if (match) {
+        showToast(`¡Tienes los átomos de ${match.name} (${match.formula})! Acércalos para enlazarlos ✨`);
+      } else {
+        showToast(`${el.name} (${el.sym}) en la mesa · Arrastra o pellizca para acercarlo a otro`);
+      }
+    }
+
+    function createAtomLabelSprite(sym) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.beginPath();
+      ctx.arc(64, 64, 48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 54px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sym, 64, 67);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(0.06, 0.06, 1);
+      return sp;
+    }
+
+    function spawnFusionSparkles(center) {
+      const colors = [0x14b8a6, 0x38bdf8, 0xfbbf24, 0xffffff];
+      for (let i = 0; i < 18; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: colors[i % colors.length],
+          transparent: true,
+          opacity: 1
+        });
+        const m = new THREE.Mesh(sharedGeo.sparkle, mat);
+        m.position.copy(center);
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * 0.9,
+          (Math.random() - 0.5) * 0.9,
+          (Math.random() - 0.5) * 0.9
+        );
+        scene.add(m);
+        state.sparkles.push({ mesh: m, vel, life: 0.7 });
+      }
+    }
+
+    function create3DMoleculePanel(mol) {
+      const panelGroup = new THREE.Group();
+      const canvas = document.createElement('canvas');
+      canvas.width = 760;
+      canvas.height = 460;
+      const ctx = canvas.getContext('2d');
+
+      drawRoundedRect(ctx, 10, 10, 740, 440, 40);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#0d9488';
+      ctx.stroke();
+
+      drawRoundedRect(ctx, 36, 36, 150, 110, 26);
+      ctx.fillStyle = '#0d9488';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 48px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(mol.formula, 111, 93);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 46px Inter, sans-serif';
+      ctx.fillText(mol.name, 210, 74);
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '700 26px Inter, sans-serif';
+      ctx.fillText(mol.bondType, 210, 122);
+
+      drawRoundedRect(ctx, 36, 170, 688, 120, 24);
+      ctx.fillStyle = '#f0fdfa';
+      ctx.fill();
+      ctx.fillStyle = '#134e4a';
+      ctx.font = '600 25px Inter, sans-serif';
+      wrapCanvasText(ctx, mol.desc, 58, 210, 644, 34, 3);
+
+      drawRoundedRect(ctx, 36, 306, 688, 112, 24);
+      ctx.fillStyle = '#fffbeb';
+      ctx.fill();
+      ctx.fillStyle = '#92400e';
+      ctx.font = '600 25px Inter, sans-serif';
+      wrapCanvasText(ctx, mol.daily, 58, 346, 644, 34, 2);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.58, 0.35),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+      );
+      panelGroup.add(mesh);
+      panelGroup.position.set(0.50, 1.32, -0.75);
+      panelGroup.rotation.y = -0.35;
+      panelGroup.visible = state.isXR;
+      panelGroup.userData = { textures: [tex] };
+      scene.add(panelGroup);
+      return panelGroup;
+    }
+
+    function fuseIntoMolecule(mol, centerPos) {
+      disposeLabAtoms();
+      disposeActiveMolecule();
+
+      const molGroup = new THREE.Group();
+      const positions = [];
+
+      mol.layout.forEach((node) => {
+        const geo = new THREE.SphereGeometry(node.r, 28, 24);
+        const mat = new THREE.MeshStandardMaterial({
+          color: node.color,
+          roughness: 0.28,
+          metalness: 0.08
+        });
+        const sphere = new THREE.Mesh(geo, mat);
+        sphere.position.set(node.pos[0], node.pos[1], node.pos[2]);
+        molGroup.add(sphere);
+
+        const label = createAtomLabelSprite(node.sym);
+        label.position.set(node.pos[0], node.pos[1] + node.r + 0.032, node.pos[2]);
+        molGroup.add(label);
+
+        positions.push(sphere.position.clone());
+      });
+
+      mol.bonds.forEach(([idxA, idxB, order]) => {
+        const pA = positions[idxA];
+        const pB = positions[idxB];
+        const dir = new THREE.Vector3().subVectors(pB, pA);
+        const dist = dir.length();
+        const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+
+        const offsets = order === 1 ? [0] : (order === 2 ? [-0.013, 0.013] : [-0.018, 0, 0.018]);
+        offsets.forEach((off) => {
+          const cylMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.2 });
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, dist, 12), cylMat);
+          cyl.position.copy(mid);
+          cyl.quaternion.copy(quat);
+          cyl.position.z += off;
+          molGroup.add(cyl);
+        });
+      });
+
+      const hitSphere = new THREE.Mesh(sharedGeo.grabSphere, sharedMat.invisibleHit);
+      hitSphere.scale.setScalar(0.95);
+      molGroup.add(hitSphere);
+
+      molGroup.position.copy(centerPos);
+      molGroup.scale.setScalar(0.15);
+      scene.add(molGroup);
+
+      state.activeMoleculeGroup = molGroup;
+      state.activeMoleculeHit = hitSphere;
+      state.activeMoleculeData = mol;
+      state.moleculePanel3D = create3DMoleculePanel(mol);
+
+      document.getElementById('mol-formula').textContent = mol.formula;
+      document.getElementById('mol-name').textContent = mol.name;
+      document.getElementById('mol-bond').textContent = mol.bondType;
+      document.getElementById('mol-desc').textContent = mol.desc;
+      document.getElementById('mol-daily').textContent = mol.daily;
+      document.getElementById('molecule-card').classList.remove('hidden');
+
+      spawnFusionSparkles(centerPos);
+      playSound('molecule');
+      updateLabBannerUI();
+      showToast(`✨ ¡Molécula formada: ${mol.name} (${mol.formula})!`);
+    }
+
+    function updateMoleculeLabPhysics(dt) {
+      // Animar chispas de fusión
+      for (let i = state.sparkles.length - 1; i >= 0; i--) {
+        const sp = state.sparkles[i];
+        sp.life -= dt;
+        sp.mesh.position.addScaledVector(sp.vel, dt);
+        sp.mesh.material.opacity = Math.max(0, sp.life / 0.7);
+        if (sp.life <= 0) {
+          scene.remove(sp.mesh);
+          sp.mesh.material.dispose();
+          state.sparkles.splice(i, 1);
+        }
+      }
+
+      // Animar molécula formada
+      if (state.activeMoleculeGroup) {
+        const isGrabbed = xrHands.some((h) => h.grabbedItem && h.grabbedItem.group === state.activeMoleculeGroup);
+        if (state.activeMoleculeGroup.scale.x < 1.0 && !isGrabbed) {
+          state.activeMoleculeGroup.scale.setScalar(THREE.MathUtils.lerp(state.activeMoleculeGroup.scale.x, 1.0, 0.14));
+        }
+        if (!state.isDraggingAtom && !isGrabbed) {
+          state.activeMoleculeGroup.rotation.y += 0.35 * dt;
+        }
+      }
+
+      if (!state.labMode || state.labAtoms.length === 0) return;
+
+      // Animar cada átomo del laboratorio
+      state.labAtoms.forEach((la) => {
+        if (la.transition) {
+          la.transition.progress += dt * 3.0;
+          const t = Math.min(1, la.transition.progress);
+          const ease = 1 - Math.pow(1 - t, 3);
+          la.group.position.lerpVectors(la.transition.from, la.transition.to, ease);
+          la.group.scale.setScalar(THREE.MathUtils.lerp(0.12, la.targetScale, ease));
+          if (t >= 1) la.transition = null;
+        }
+        if (!state.orbitsPaused) {
+          for (let i = 0; i < la.orbits.length; i++) {
+            la.orbits[i].holder.rotation.z += la.orbits[i].speed * dt;
+          }
+        }
+      });
+
+      // Comprobar atracción magnética y fusión automática
+      clearBondBeams();
+      const match = findMatchingMolecule(state.labAtoms);
+      if (!match || state.labAtoms.some((a) => a.transition)) return;
+
+      const center = new THREE.Vector3();
+      state.labAtoms.forEach((a) => center.add(a.group.position));
+      center.divideScalar(state.labAtoms.length);
+
+      let maxDist = 0;
+      for (let i = 0; i < state.labAtoms.length; i++) {
+        for (let j = i + 1; j < state.labAtoms.length; j++) {
+          const d = state.labAtoms[i].group.position.distanceTo(state.labAtoms[j].group.position);
+          if (d > maxDist) maxDist = d;
+        }
+      }
+
+      if (maxDist < 0.44) {
+        for (let i = 0; i < state.labAtoms.length; i++) {
+          for (let j = i + 1; j < state.labAtoms.length; j++) {
+            const pA = state.labAtoms[i].group.position;
+            const pB = state.labAtoms[j].group.position;
+            const lineGeo = new THREE.BufferGeometry().setFromPoints([pA.clone(), pB.clone()]);
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x14b8a6, transparent: true, opacity: 0.9 });
+            const line = new THREE.Line(lineGeo, lineMat);
+            scene.add(line);
+            state.bondBeamLines.push(line);
+          }
+        }
+      }
+
+      if (maxDist < 0.24) {
+        fuseIntoMolecule(match, center);
+      }
+    }
+
+    // =========================================================================
+    // 8. FILTROS, FICHA 2D Y MODO RETO (2D + 3D)
+    // =========================================================================
+    function applyFilter(filterId) {
+      state.activeFilter = filterId;
+      playSound('click');
+
+      // Actualizar botones 2D
+      document.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.filter === filterId);
+      });
+
+      // Actualizar botones 3D
+      filterButtons3D.forEach((btn) => {
+        const isActive = btn.userData.filterId === filterId;
+        draw3DButtonTexture(btn.userData.canvas, btn.userData.label, isActive);
+        btn.userData.texture.needsUpdate = true;
+      });
+
+      // Resaltar casillas que coinciden
+      tileMeshes.forEach((mesh) => {
+        const el = mesh.userData.element;
+        const matches = filterId === 'all' || el.tags.includes(filterId);
+        mesh.userData.frontMat.opacity = matches ? 1.0 : 0.24;
+      });
+    }
+
+    function update2DPreview(el) {
+      const badge = document.getElementById('preview-badge');
+      const title = document.getElementById('preview-title');
+      const text = document.getElementById('preview-text');
+      if (!el) {
+        badge.textContent = '?';
+        badge.style.backgroundColor = '#e2e8f0';
+        badge.style.color = '#334155';
+        title.textContent = 'Señala o toca cualquier elemento de la tabla';
+        text.textContent = 'Extrae su átomo en 3D para explorar protones, neutrones y electrones.';
+      } else {
+        const fam = FAMILIES[el.fam];
+        badge.textContent = el.sym;
+        badge.style.backgroundColor = fam.color;
+        badge.style.color = '#ffffff';
+        title.textContent = `${el.name} (Z = ${el.z}) · ${fam.label}`;
+        text.textContent = el.daily;
+      }
+    }
+
+    function update2DAtomCard(el) {
+      const card = document.getElementById('atom-card');
+      if (!el) {
+        card.classList.add('hidden');
+        return;
+      }
+      const fam = FAMILIES[el.fam];
+      document.getElementById('card-symbol-box').style.backgroundColor = fam.color;
+      document.getElementById('card-z-mini').textContent = String(el.z);
+      document.getElementById('card-symbol').textContent = el.sym;
+      document.getElementById('card-name').textContent = el.name;
+      const famBadge = document.getElementById('card-family');
+      famBadge.textContent = fam.label;
+      famBadge.style.backgroundColor = fam.bg;
+      famBadge.style.color = fam.text;
+
+      document.getElementById('card-z').textContent = String(el.z);
+      document.getElementById('card-p').textContent = String(el.z);
+      document.getElementById('card-n').textContent = String(el.n);
+      document.getElementById('card-e').textContent = String(el.z);
+      document.getElementById('card-daily').textContent = el.daily;
+      card.classList.remove('hidden');
+    }
+
+    function pickNextQuizQuestion() {
+      let next;
+      do {
+        next = QUIZ_QUESTIONS[Math.floor(Math.random() * QUIZ_QUESTIONS.length)];
+      } while (state.quizCurrent && next.z === state.quizCurrent.z && QUIZ_QUESTIONS.length > 1);
+      state.quizCurrent = next;
+      document.getElementById('quiz-question').textContent = next.text;
+      draw3DPreviewBar(null);
+    }
+
+    function toggleQuizMode(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !state.quizActive;
+      if (next === state.quizActive) return;
+      state.quizActive = next;
+      playSound('click');
+      document.getElementById('quiz-banner').classList.toggle('hidden', !state.quizActive);
+
+      if (state.quizActive) {
+        if (state.labMode) toggleLabMode(false);
+        applyFilter('all');
+        pickNextQuizQuestion();
+        showToast('🎯 Modo Reto activado · Toca la casilla correcta en la tabla');
+      } else {
+        draw3DPreviewBar(state.selectedElement);
+      }
+      refresh3DModeButtons();
+    }
+
+    function checkQuizAnswer(el, tileMesh) {
+      if (!state.quizCurrent) return;
+      if (el.z === state.quizCurrent.z) {
+        state.quizScore += 1;
+        document.getElementById('quiz-score').textContent = `⭐ ${state.quizScore}`;
+        playSound('correct');
+        showToast(`¡Correcto! Era el ${el.name} (${el.sym}) ⭐`);
+        selectElement(el, tileMesh);
+        setTimeout(() => {
+          if (state.quizActive) pickNextQuizQuestion();
+        }, 1200);
+      } else {
+        playSound('wrong');
+        showToast(`Casi… ese es ${el.name} (${el.sym}). ¡Inténtalo de nuevo!`);
+      }
+    }
+
+    function handleInteractiveHit(hitObj) {
+      const data = hitObj.userData;
+      if (!data) return;
+      if (data.type === 'tile') {
+        if (state.quizActive && state.quizCurrent) {
+          checkQuizAnswer(data.element, hitObj);
+          return;
+        }
+        if (state.labMode) {
+          addAtomToLab(data.element, hitObj);
+          return;
+        }
+        selectElement(data.element, hitObj);
+      } else if (data.type === 'filterBtn') {
+        applyFilter(data.filterId);
+      } else if (data.type === 'modeBtn') {
+        if (data.modeId === 'lab') toggleLabMode();
+        else if (data.modeId === 'quiz') toggleQuizMode();
+        else if (data.modeId === 'clear') {
+          disposeLabAtoms();
+          disposeActiveMolecule();
+          returnActiveAtom();
+          updateLabBannerUI();
+        }
+      } else if (data.type === 'returnAtomBtn') {
+        returnActiveAtom();
+      } else if (data.type === 'toggleOrbitBtn') {
+        toggleOrbitsPaused();
+      }
+    }
+
+    // =========================================================================
+    // 9. INTERACCIÓN RATÓN Y PANTALLA TÁCTIL (ORDENADOR Y MÓVIL)
+    // =========================================================================
+    function setupDesktopInteraction() {
+      const dom = renderer.domElement;
+
+      function setPointerFromEvent(e) {
+        const rect = dom.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      }
+
+      dom.addEventListener('pointerdown', (e) => {
+        if (state.isXR) return;
+        state.pointerDownPos.set(e.clientX, e.clientY);
+        state.lastPointerPos.set(e.clientX, e.clientY);
+        setPointerFromEvent(e);
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        // 1) En Laboratorio de Moléculas, arrastrar un átomo en el espacio para acercarlo a otro
+        if (state.labMode && state.labAtoms.length > 0) {
+          const labHits = state.labAtoms.map((la) => la.hitSphere);
+          const hits = raycaster.intersectObjects(labHits, false);
+          if (hits.length > 0) {
+            const found = state.labAtoms.find((la) => la.hitSphere === hits[0].object);
+            if (found && !found.transition) {
+              state.draggedLabAtom = found;
+              controls.enabled = false;
+              const camDir = new THREE.Vector3();
+              camera.getWorldDirection(camDir);
+              state.dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), found.group.position);
+              dom.style.cursor = 'grabbing';
+              return;
+            }
+          }
+        }
+
+        // 2) Girar molécula formada
+        if (state.activeMoleculeGroup && state.activeMoleculeHit) {
+          if (raycaster.intersectObject(state.activeMoleculeHit, false).length > 0) {
+            state.isDraggingAtom = true;
+            controls.enabled = false;
+            dom.style.cursor = 'grabbing';
+            return;
+          }
+        }
+
+        // 3) Girar átomo extraído
+        if (state.activeAtomGroup && state.atomHitSphere && !state.atomTransition) {
+          if (raycaster.intersectObject(state.atomHitSphere, false).length > 0) {
+            state.isDraggingAtom = true;
+            controls.enabled = false;
+            dom.style.cursor = 'grabbing';
+            return;
+          }
+        }
+      });
+
+      dom.addEventListener('pointermove', (e) => {
+        if (state.isXR) return;
+
+        if (state.draggedLabAtom) {
+          setPointerFromEvent(e);
+          raycaster.setFromCamera(pointerNDC, camera);
+          if (raycaster.ray.intersectPlane(state.dragPlane, state.dragIntersect)) {
+            state.draggedLabAtom.group.position.lerp(state.dragIntersect, 0.48);
+          }
+          return;
+        }
+
+        if (state.isDraggingAtom) {
+          const targetGroup = state.activeMoleculeGroup || state.activeAtomGroup;
+          if (targetGroup) {
+            const dx = e.clientX - state.lastPointerPos.x;
+            const dy = e.clientY - state.lastPointerPos.y;
+            targetGroup.rotation.y += dx * 0.012;
+            targetGroup.rotation.x += dy * 0.012;
+            state.lastPointerPos.set(e.clientX, e.clientY);
+          }
+          return;
+        }
+
+        // Hover en casillas y botones 3D
+        setPointerFromEvent(e);
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(interactiveObjects, false);
+        if (hits.length > 0) {
+          dom.style.cursor = 'pointer';
+          const obj = hits[0].object;
+          if (obj.userData.type === 'tile') {
+            if (state.hoveredTile !== obj) {
+              state.hoveredTile = obj;
+              update2DPreview(obj.userData.element);
+              draw3DPreviewBar(obj.userData.element);
+            }
+          }
+        } else {
+          dom.style.cursor = 'default';
+          if (state.hoveredTile) {
+            state.hoveredTile = null;
+            update2DPreview(state.selectedElement);
+            draw3DPreviewBar(state.selectedElement);
+          }
+        }
+      });
+
+      function endPointerDrag(e) {
+        if (state.isXR) return;
+        if (state.draggedLabAtom) {
+          state.draggedLabAtom = null;
+          controls.enabled = true;
+          dom.style.cursor = 'default';
+          return;
+        }
+        if (state.isDraggingAtom) {
+          state.isDraggingAtom = false;
+          controls.enabled = true;
+          dom.style.cursor = 'default';
+          return;
+        }
+
+        // Evitar disparo accidental si el usuario arrastró la cámara (> 8 px)
+        const moveDist = Math.hypot(e.clientX - state.pointerDownPos.x, e.clientY - state.pointerDownPos.y);
+        if (moveDist > 8) return;
+
+        setPointerFromEvent(e);
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(interactiveObjects, false);
+        if (hits.length > 0) {
+          handleInteractiveHit(hits[0].object);
+        }
+      }
+
+      dom.addEventListener('pointerup', endPointerDrag);
+      dom.addEventListener('pointercancel', () => {
+        state.draggedLabAtom = null;
+        state.isDraggingAtom = false;
+        controls.enabled = true;
+      });
+    }
+
+    // =========================================================================
+    // 10. WEBXR NATIVO PARA META QUEST 3 (AR PASSTHROUGH, VR Y HAND TRACKING)
+    // =========================================================================
+    const xrHands = [];
+    const xrControllers = [];
+
+    function setupWebXR() {
+      const jointGeo = new THREE.SphereGeometry(0.006, 10, 8);
+      const jointMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 });
+      const pinchDotGeo = new THREE.SphereGeometry(0.011, 14, 12);
+      const rayGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -2.4)
+      ]);
+      const trackedJoints = ['wrist', 'thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'];
+
+      for (let i = 0; i < 2; i++) {
+        // 1) Seguimiento de manos (Hand Tracking)
+        const hand = renderer.xr.getHand(i);
+        scene.add(hand);
+
+        const jointVisuals = {};
+        trackedJoints.forEach((jName) => {
+          const m = new THREE.Mesh(jointGeo, jointMat);
+          m.visible = false;
+          scene.add(m);
+          jointVisuals[jName] = m;
+        });
+
+        const pinchMatIdle = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.7 });
+        const pinchMatActive = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.95 });
+        const pinchDot = new THREE.Mesh(pinchDotGeo, pinchMatIdle);
+        pinchDot.visible = false;
+        scene.add(pinchDot);
+
+        const handRay = new THREE.Line(
+          rayGeo.clone(),
+          new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.55 })
+        );
+        handRay.visible = false;
+        scene.add(handRay);
+
+        xrHands.push({
+          index: i,
+          hand,
+          pinching: false,
+          pinchPos: new THREE.Vector3(),
+          wristQuat: new THREE.Quaternion(),
+          grabbedItem: null,
+          pinchDot,
+          handRay,
+          jointVisuals,
+          pinchMatIdle,
+          pinchMatActive
+        });
+
+        // 2) Mandos Touch Plus (respaldo automático si el alumno usa mandos)
+        const controller = renderer.xr.getController(i);
+        const ctrlLine = new THREE.Line(
+          rayGeo.clone(),
+          new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.55 })
+        );
+        controller.add(ctrlLine);
+        scene.add(controller);
+
+        const ctrlState = { index: i, controller, isController: true, selecting: false, grabbedItem: null };
+        xrControllers.push(ctrlState);
+
+        controller.addEventListener('selectstart', () => {
+          ctrlState.selecting = true;
+          onXRPinchOrSelectStart(ctrlState, null);
+        });
+        controller.addEventListener('selectend', () => {
+          ctrlState.selecting = false;
+          ctrlState.grabbedItem = null;
+        });
+      }
+
+      // Detectar soporte WebXR AR y VR
+      if (navigator.xr) {
+        navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
+          if (ok) {
+            const btn = document.getElementById('btn-xr-ar');
+            btn.classList.remove('hidden');
+            btn.addEventListener('click', () => startXRSession('immersive-ar'));
+          }
+        }).catch(() => {});
+
+        navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
+          if (ok) {
+            const btn = document.getElementById('btn-xr-vr');
+            btn.classList.remove('hidden');
+            btn.addEventListener('click', () => startXRSession('immersive-vr'));
+          }
+        }).catch(() => {});
+      }
+    }
+
+    async function startXRSession(mode) {
+      try {
+        const session = await navigator.xr.requestSession(mode, {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+
+        state.isXR = true;
+        state.isAR = (mode === 'immersive-ar');
+        document.getElementById('hud').classList.add('hidden');
+        if (state.infoPanel3D) state.infoPanel3D.visible = true;
+        if (state.moleculePanel3D) state.moleculePanel3D.visible = true;
+
+        if (state.isAR) {
+          // Passthrough real en Meta Quest 3
+          scene.background = null;
+          renderer.setClearAlpha(0);
+          studioEnvGroup.visible = false;
+        } else {
+          scene.background = STUDIO_BG_COLOR;
+          renderer.setClearAlpha(1);
+          studioEnvGroup.visible = true;
+        }
+
+        session.addEventListener('end', () => {
+          state.isXR = false;
+          state.isAR = false;
+          clearXRGrabReferences();
+          scene.background = STUDIO_BG_COLOR;
+          renderer.setClearAlpha(1);
+          studioEnvGroup.visible = true;
+          document.getElementById('hud').classList.remove('hidden');
+          if (state.infoPanel3D) state.infoPanel3D.visible = false;
+          if (state.moleculePanel3D) state.moleculePanel3D.visible = false;
+          xrHands.forEach((hs) => {
+            hs.pinchDot.visible = false;
+            hs.handRay.visible = false;
+            Object.values(hs.jointVisuals).forEach((m) => (m.visible = false));
+          });
+        });
+
+        await renderer.xr.setSession(session);
+      } catch (err) {
+        showToast('No se pudo iniciar WebXR. Comprueba que usas HTTPS en Meta Quest 3.');
+      }
+    }
+
+    function attachXRGrab(source, group) {
+      const offsetPos = new THREE.Vector3();
+      const offsetQuat = new THREE.Quaternion();
+      if (source.isController) {
+        source.controller.getWorldPosition(tempPosA);
+        source.controller.getWorldQuaternion(tempQuat);
+        offsetPos.copy(group.position).sub(tempPosA);
+        offsetQuat.copy(tempQuat).invert().multiply(group.quaternion);
+      } else {
+        offsetPos.copy(group.position).sub(source.pinchPos);
+        offsetQuat.copy(source.wristQuat).invert().multiply(group.quaternion);
+      }
+      source.grabbedItem = { group, offsetPos, offsetQuat };
+      playSound('click');
+    }
+
+    function getGrabbableGroups() {
+      const list = [];
+      if (state.activeMoleculeGroup && state.activeMoleculeHit) {
+        list.push({ group: state.activeMoleculeGroup, hit: state.activeMoleculeHit });
+      }
+      if (state.activeAtomGroup && state.atomHitSphere && !state.atomTransition) {
+        list.push({ group: state.activeAtomGroup, hit: state.atomHitSphere });
+      }
+      state.labAtoms.forEach((la) => {
+        if (!la.transition) list.push({ group: la.group, hit: la.hitSphere });
+      });
+      return list;
+    }
+
+    function onXRPinchOrSelectStart(source, rayOriginAndDir) {
+      const grabbables = getGrabbableGroups();
+
+      // 1) Agarre directo por cercanía física con la mano
+      if (!source.isController && grabbables.length > 0) {
+        let closest = null;
+        let minDist = 0.28;
+        for (const item of grabbables) {
+          const d = source.pinchPos.distanceTo(item.group.position);
+          if (d < minDist) {
+            minDist = d;
+            closest = item;
+          }
+        }
+        if (closest) {
+          attachXRGrab(source, closest.group);
+          return;
+        }
+      }
+
+      // 2) Raycast a distancia
+      if (source.isController) {
+        tempMatrix.identity().extractRotation(source.controller.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(source.controller.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+      } else if (rayOriginAndDir) {
+        raycaster.ray.origin.copy(rayOriginAndDir.origin);
+        raycaster.ray.direction.copy(rayOriginAndDir.dir);
+      } else {
+        return;
+      }
+
+      if (grabbables.length > 0) {
+        const hitSpheres = grabbables.map((g) => g.hit);
+        const atomHits = raycaster.intersectObjects(hitSpheres, false);
+        if (atomHits.length > 0) {
+          const found = grabbables.find((g) => g.hit === atomHits[0].object);
+          if (found) {
+            attachXRGrab(source, found.group);
+            return;
+          }
+        }
+      }
+
+      const hits = raycaster.intersectObjects(interactiveObjects, false);
+      if (hits.length > 0) {
+        handleInteractiveHit(hits[0].object);
+      }
+    }
+
+    function updateXRInteraction() {
+      if (!state.isXR) return;
+
+      xrHands.forEach((hs) => {
+        const joints = hs.hand.joints;
+        if (!joints) return;
+
+        const indexTip = joints['index-finger-tip'];
+        const thumbTip = joints['thumb-tip'];
+        const wrist = joints['wrist'];
+
+        // Validar seguimiento real para evitar falsos pellizcos en (0,0,0)
+        if (!indexTip || !thumbTip || !wrist || !indexTip.visible || !thumbTip.visible) {
+          hs.pinchDot.visible = false;
+          hs.handRay.visible = false;
+          Object.values(hs.jointVisuals).forEach((m) => (m.visible = false));
+          if (hs.pinching) {
+            hs.pinching = false;
+            hs.grabbedItem = null;
+          }
+          return;
+        }
+
+        indexTip.getWorldPosition(tempPosA);
+        thumbTip.getWorldPosition(tempPosB);
+        if (tempPosA.lengthSq() < 0.0001 || tempPosB.lengthSq() < 0.0001) return;
+
+        for (const [jName, mesh] of Object.entries(hs.jointVisuals)) {
+          const j = joints[jName];
+          if (j && j.visible) {
+            j.getWorldPosition(mesh.position);
+            mesh.visible = true;
+          } else {
+            mesh.visible = false;
+          }
+        }
+
+        hs.pinchPos.copy(tempPosA).add(tempPosB).multiplyScalar(0.5);
+        wrist.getWorldQuaternion(hs.wristQuat);
+
+        // Histéresis del pellizco (evita parpadeos al sujetar un átomo)
+        const pinchDist = tempPosA.distanceTo(tempPosB);
+        const wasPinching = hs.pinching;
+        if (!wasPinching && pinchDist < 0.026) hs.pinching = true;
+        else if (wasPinching && pinchDist > 0.042) hs.pinching = false;
+
+        hs.pinchDot.position.copy(hs.pinchPos);
+        hs.pinchDot.material = hs.pinching ? hs.pinchMatActive : hs.pinchMatIdle;
+        hs.pinchDot.visible = true;
+
+        // Rayo guía desde la muñeca hacia el índice
+        wrist.getWorldPosition(tempPosB);
+        tempDir.copy(tempPosA).sub(tempPosB).normalize();
+        hs.handRay.position.copy(tempPosA);
+        hs.handRay.lookAt(tempPosA.clone().add(tempDir));
+        hs.handRay.visible = !hs.grabbedItem;
+
+        // Proximidad táctil y vista previa al apuntar
+        if (!hs.grabbedItem) {
+          raycaster.ray.origin.copy(tempPosA);
+          raycaster.ray.direction.copy(tempDir);
+          const hits = raycaster.intersectObjects(interactiveObjects, false);
+          if (hits.length > 0 && hits[0].object.userData.type === 'tile') {
+            if (state.hoveredTile !== hits[0].object) {
+              state.hoveredTile = hits[0].object;
+              draw3DPreviewBar(hits[0].object.userData.element);
+            }
+          }
+        }
+
+        if (hs.pinching && !wasPinching) {
+          onXRPinchOrSelectStart(hs, { origin: tempPosA.clone(), dir: tempDir.clone() });
+        } else if (!hs.pinching && wasPinching) {
+          hs.grabbedItem = null;
+        }
+      });
+
+      // Escalado a dos manos si ambas manos pellizcan el MISMO átomo o molécula
+      const g0 = xrHands[0].grabbedItem;
+      const g1 = xrHands[1].grabbedItem;
+      if (g0 && g1 && g0.group === g1.group) {
+        const dist = xrHands[0].pinchPos.distanceTo(xrHands[1].pinchPos);
+        if (state.twoHandScaleStartDist === 0) {
+          state.twoHandScaleStartDist = Math.max(0.05, dist);
+          state.twoHandScaleInitial = g0.group.scale.x;
+        } else {
+          const ratio = dist / state.twoHandScaleStartDist;
+          const targetScale = THREE.MathUtils.clamp(state.twoHandScaleInitial * ratio, 0.55, 1.95);
+          g0.group.scale.setScalar(THREE.MathUtils.lerp(g0.group.scale.x, targetScale, 0.25));
+        }
+      } else {
+        state.twoHandScaleStartDist = 0;
+      }
+
+      // Mover y girar los objetos agarrados
+      xrHands.forEach((hs) => {
+        if (!hs.grabbedItem) return;
+        const { group, offsetPos, offsetQuat } = hs.grabbedItem;
+        tempPosA.copy(hs.pinchPos).add(offsetPos);
+        group.position.lerp(tempPosA, 0.38);
+        tempQuat.copy(hs.wristQuat).multiply(offsetQuat);
+        group.quaternion.slerp(tempQuat, 0.3);
+      });
+
+      xrControllers.forEach((cs) => {
+        if (!cs.grabbedItem) return;
+        const { group, offsetPos, offsetQuat } = cs.grabbedItem;
+        cs.controller.getWorldPosition(tempPosA);
+        cs.controller.getWorldQuaternion(tempQuat);
+        group.position.lerp(tempPosA.add(offsetPos), 0.35);
+        group.quaternion.slerp(tempQuat.multiply(offsetQuat), 0.3);
+      });
+    }
+
+    // =========================================================================
+    // 11. BUCLE PRINCIPAL DE ANIMACIÓN (COMPATIBLE CON WEBXR)
+    // =========================================================================
+    function animateFrame() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (!state.isXR) controls.update();
+      updateXRInteraction();
+
+      // Resaltado táctil suave de la casilla señalada o seleccionada
+      for (let i = 0; i < tileMeshes.length; i++) {
+        const mesh = tileMeshes[i];
+        const isHighlighted = mesh === state.hoveredTile || mesh === state.selectedTile;
+        const targetOffset = isHighlighted ? 0.032 : 0;
+        const targetScale = isHighlighted ? 1.06 : 1.0;
+        tempPosA.copy(mesh.userData.basePos).addScaledVector(mesh.userData.forwardDir, targetOffset);
+        mesh.position.lerp(tempPosA, 0.2);
+        mesh.scale.setScalar(THREE.MathUtils.lerp(mesh.scale.x, targetScale, 0.2));
+      }
+
+      // Modo Rayos X del núcleo: al agrandar el átomo (> 1.2x), atenúa órbitas y electrones
+      const inspectScale = state.activeAtomGroup ? state.activeAtomGroup.scale.x : 1.0;
+      const xrayFactor = THREE.MathUtils.clamp((inspectScale - 1.2) / 0.55, 0, 1);
+      sharedMat.orbitRing.opacity = THREE.MathUtils.lerp(0.32, 0.11, xrayFactor);
+      sharedMat.electron.opacity = THREE.MathUtils.lerp(1.0, 0.48, xrayFactor);
+
+      // Física y animación del Laboratorio de Moléculas
+      updateMoleculeLabPhysics(dt);
+
+      // Transición suave al extraer o devolver el átomo
+      if (state.atomTransition && state.activeAtomGroup) {
+        state.atomTransition.progress += dt * 3.1;
+        const t = Math.min(1, state.atomTransition.progress);
+        const ease = 1 - Math.pow(1 - t, 3);
+        state.activeAtomGroup.position.lerpVectors(state.atomTransition.from, state.atomTransition.to, ease);
+
+        if (state.atomTransition.mode === 'in') {
+          state.activeAtomGroup.scale.setScalar(THREE.MathUtils.lerp(0.12, state.atomUserScale, ease));
+          if (t >= 1) state.atomTransition = null;
+        } else {
+          state.activeAtomGroup.scale.setScalar(THREE.MathUtils.lerp(state.activeAtomGroup.scale.x, 0.08, ease));
+          if (t >= 1) disposeActiveAtomAndPanel();
+        }
+      }
+
+      // Órbitas de electrones en modo exploración
+      if (state.activeAtomGroup && !state.orbitsPaused) {
+        for (let i = 0; i < state.electronOrbits.length; i++) {
+          const o = state.electronOrbits[i];
+          o.holder.rotation.z += o.speed * dt;
+        }
+        const anyGrabbing = xrHands.some((h) => h.grabbedItem) || xrControllers.some((c) => c.grabbedItem);
+        if (!state.isDraggingAtom && !anyGrabbing) {
+          state.activeAtomGroup.rotation.y += 0.16 * dt;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 12. EVENTOS DE LA INTERFAZ 2D E INICIALIZACIÓN
+    // =========================================================================
+    function setupHUDListeners() {
+      // Filtros cotidianos
+      document.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.addEventListener('click', () => applyFilter(btn.dataset.filter));
+      });
+
+      // Controles del átomo
+      document.getElementById('btn-toggle-orbit').addEventListener('click', toggleOrbitsPaused);
+      document.getElementById('btn-return-atom').addEventListener('click', returnActiveAtom);
+      document.getElementById('btn-close-card').addEventListener('click', returnActiveAtom);
+
+      // Zoom / Rayos X del núcleo en pantalla
+      document.getElementById('atom-zoom-slider').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        state.atomUserScale = val;
+        if (state.activeAtomGroup && !state.atomTransition) {
+          state.activeAtomGroup.scale.setScalar(val);
+        }
+      });
+
+      // Modo Reto
+      document.getElementById('btn-quiz').addEventListener('click', () => toggleQuizMode());
+      document.getElementById('btn-quiz-skip').addEventListener('click', () => {
+        playSound('click');
+        pickNextQuizQuestion();
+      });
+      document.getElementById('btn-quiz-close').addEventListener('click', () => toggleQuizMode(false));
+
+      // Laboratorio de Moléculas
+      document.getElementById('btn-lab').addEventListener('click', () => toggleLabMode());
+      document.getElementById('btn-lab-close').addEventListener('click', () => toggleLabMode(false));
+      document.getElementById('btn-lab-clear').addEventListener('click', () => {
+        playSound('return');
+        disposeLabAtoms();
+        disposeActiveMolecule();
+        updateLabBannerUI();
+      });
+      document.getElementById('btn-lab-fuse').addEventListener('click', () => {
+        const match = findMatchingMolecule(state.labAtoms);
+        if (!match) return;
+        const center = new THREE.Vector3();
+        state.labAtoms.forEach((a) => center.add(a.group.position));
+        center.divideScalar(state.labAtoms.length);
+        fuseIntoMolecule(match, center);
+      });
+      const clearMolHandler = () => {
+        playSound('return');
+        disposeActiveMolecule();
+        updateLabBannerUI();
+      };
+      document.getElementById('btn-close-mol').addEventListener('click', clearMolHandler);
+      document.getElementById('btn-clear-mol').addEventListener('click', clearMolHandler);
+
+      // Sonido
+      const btnSound = document.getElementById('btn-sound');
+      btnSound.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        btnSound.textContent = state.soundEnabled ? '🔊' : '🔇';
+        if (state.soundEnabled) playSound('click');
+      });
+
+      // Centrar vista
+      document.getElementById('btn-reset-view').addEventListener('click', () => {
+        playSound('click');
+        camera.position.set(0, 1.48, 0.92);
+        controls.target.set(0, 1.32, -1.55);
+        controls.update();
+      });
+
+      // Modal de ayuda
+      const helpModal = document.getElementById('help-modal');
+      document.getElementById('btn-help').addEventListener('click', () => {
+        helpModal.classList.remove('hidden');
+        helpModal.classList.add('flex');
+      });
+      const closeHelp = () => {
+        helpModal.classList.add('hidden');
+        helpModal.classList.remove('flex');
+      };
+      document.getElementById('btn-close-help').addEventListener('click', closeHelp);
+      document.getElementById('btn-ok-help').addEventListener('click', closeHelp);
+    }
+
+    window.addEventListener('load', () => {
+      try {
+        initScene();
+        buildPeriodicTable();
+        setupDesktopInteraction();
+        setupWebXR();
+        setupHUDListeners();
+        renderer.setAnimationLoop(animateFrame);
+      } catch (err) {
+        console.error('Error al inicializar la escena 3D:', err);
+        showToast('No se pudo cargar la escena 3D. Comprueba tu conexión o actualiza el navegador.');
+      }
+    });
+  </script>
+</body>
+</html>
